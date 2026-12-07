@@ -2,9 +2,18 @@ package store
 
 import "database/sql"
 
+// settingsKey returns the settings key column name, quoted for MySQL where
+// KEY is a reserved word.
+func (s *SQLStore) settingsKey() string {
+	if s.dialect == DialectMySQL {
+		return "`key`"
+	}
+	return "key"
+}
+
 func (s *SQLStore) GetSetting(key string) ([]byte, bool, error) {
 	var value sql.NullString
-	err := s.queryRow(`SELECT value_json FROM settings WHERE key = ?`, key).Scan(&value)
+	err := s.queryRow(`SELECT value_json FROM settings WHERE `+s.settingsKey()+` = ?`, key).Scan(&value)
 	if err == sql.ErrNoRows {
 		return nil, false, nil
 	}
@@ -19,18 +28,30 @@ func (s *SQLStore) GetSetting(key string) ([]byte, bool, error) {
 
 func (s *SQLStore) UpsertSetting(key string, jsonRaw []byte) error {
 	_, err := s.exec(
-		`INSERT INTO settings (key, value_json) VALUES (?, ?)
-		 ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json`,
+		`INSERT INTO settings (`+s.settingsKey()+`, value_json) VALUES (?, ?)
+		 ON CONFLICT(`+s.settingsKey()+`) DO UPDATE SET value_json = excluded.value_json`,
 		key, string(jsonRaw),
 	)
 	return err
 }
 
 func (s *SQLStore) ListSettingsByPrefix(prefix string) (map[string][]byte, error) {
-	rows, err := s.query(
-		`SELECT key, value_json FROM settings WHERE substr(key, 1, length(?)) = ?`,
-		prefix, prefix,
+	var (
+		rows *sql.Rows
+		err  error
 	)
+	if s.dialect == DialectMySQL {
+		k := s.settingsKey()
+		rows, err = s.query(
+			`SELECT `+k+`, value_json FROM settings WHERE LEFT(`+k+`, CHAR_LENGTH(?)) = ?`,
+			prefix, prefix,
+		)
+	} else {
+		rows, err = s.query(
+			`SELECT key, value_json FROM settings WHERE substr(key, 1, length(?)) = ?`,
+			prefix, prefix,
+		)
+	}
 	if err != nil {
 		return nil, err
 	}

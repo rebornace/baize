@@ -282,6 +282,46 @@ func (s *SQLStore) PutWebhookInboundJobIfAbsent(job WebhookInboundJob) (bool, st
 	return false, existing, nil
 }
 
+// claimWebhookInboundMySQL claims one due job with SELECT ... FOR UPDATE SKIP
+// LOCKED, because MySQL has no UPDATE ... RETURNING.
+func (s *SQLStore) claimWebhookInboundMySQL(now time.Time, workerID string, lease time.Duration) (WebhookInboundJob, bool, error) {
+	nowS := now.UTC().Format(time.RFC3339Nano)
+	claimUntil := now.UTC().Add(lease)
+	tx, err := s.db.Begin()
+	if err != nil {
+		return WebhookInboundJob{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRow(`SELECT `+webhookInboundColumns+`
+		FROM webhook_inbound_jobs
+		WHERE status = ? AND next_attempt_at <= ?
+		  AND (claim_expires_at = '' OR claim_expires_at <= ?)
+		ORDER BY next_attempt_at ASC, created_at ASC
+		LIMIT 1
+		FOR UPDATE SKIP LOCKED`,
+		string(WebhookInboundPending), nowS, nowS)
+	job, err := scanWebhookInboundJob(row)
+	if err == sql.ErrNoRows {
+		return WebhookInboundJob{}, false, nil
+	}
+	if err != nil {
+		return WebhookInboundJob{}, false, err
+	}
+	if _, err := tx.Exec(`UPDATE webhook_inbound_jobs
+		SET claimed_by = ?, claim_expires_at = ?, updated_at = ?
+		WHERE id = ?`,
+		workerID, claimUntil.Format(time.RFC3339Nano), nowS, job.ID); err != nil {
+		return WebhookInboundJob{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return WebhookInboundJob{}, false, err
+	}
+	job.ClaimedBy = workerID
+	job.ClaimExpiresAt = claimUntil
+	job.UpdatedAt = now
+	return job, true, nil
+}
+
 func formatWebhookTime(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -290,6 +330,9 @@ func formatWebhookTime(t time.Time) string {
 }
 
 func (s *SQLStore) ClaimWebhookInboundJob(now time.Time, workerID string, lease time.Duration) (WebhookInboundJob, bool, error) {
+	if s.dialect == DialectMySQL {
+		return s.claimWebhookInboundMySQL(now, workerID, lease)
+	}
 	nowS := now.UTC().Format(time.RFC3339Nano)
 	claimUntil := now.UTC().Add(lease).Format(time.RFC3339Nano)
 	row := s.queryRow(`UPDATE webhook_inbound_jobs

@@ -107,7 +107,7 @@ func storeOverlayMismatch(a, b config.StoreOverlay) bool {
 	switch ad {
 	case "sqlite":
 		return strings.TrimSpace(a.SQLitePath) != strings.TrimSpace(b.SQLitePath)
-	case "postgres":
+	case "postgres", "mysql":
 		return strings.TrimSpace(a.DSN) != strings.TrimSpace(b.DSN)
 	default:
 		return false

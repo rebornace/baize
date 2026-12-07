@@ -104,6 +104,13 @@ CREATE TABLE IF NOT EXISTS conversation_summaries (
 		if err := migrateConversationTags(db, store.DialectPostgres); err != nil {
 			return nil, err
 		}
+	case store.DialectMySQL:
+		// Tables come from store.OpenMySQL; seed the default workspace row.
+		now := time.Now().UTC().Format(time.RFC3339Nano)
+		if _, err := db.Exec(`INSERT IGNORE INTO chat_workspaces (id, name, created_at) VALUES (?, ?, ?)`,
+			DefaultWorkspaceID, DefaultWorkspaceName, now); err != nil {
+			return nil, fmt.Errorf("default workspace: %w", err)
+		}
 	}
 	return &SQLiteStore{db: db, dialect: dialect}, nil
 }

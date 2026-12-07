@@ -191,6 +191,9 @@ func (s *SQLiteStore) Search(conversationID, query string, topK int) ([]Message,
 	if s.dialect == store.DialectPostgres {
 		return s.searchPostgres(conversationID, q, topK)
 	}
+	if s.dialect == store.DialectMySQL {
+		return s.searchMySQL(conversationID, q, topK)
+	}
 	out, err := s.searchFTS(conversationID, q, topK)
 	if err != nil || len(out) == 0 {
 		like, likeErr := s.searchLIKE(conversationID, q, topK)
@@ -222,6 +225,9 @@ func (s *SQLiteStore) SearchAllFiltered(filter SearchFilter) ([]Message, error) 
 	}
 	if s.dialect == store.DialectPostgres {
 		return s.searchPostgresAll(filter)
+	}
+	if s.dialect == store.DialectMySQL {
+		return s.searchMySQLAll(filter)
 	}
 	out, err := s.searchFTSAll(filter)
 	if err != nil || len(out) == 0 {
@@ -360,6 +366,44 @@ func (s *SQLiteStore) searchPostgres(conversationID, query string, topK int) ([]
 		 ORDER BY created_at DESC
 		 LIMIT ?`,
 		conversationID, "%"+query+"%", topK,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanMessageRows(rows)
+}
+
+// searchMySQL uses a case-insensitive LIKE: MySQL has no FTS5, and the schema
+// uses a binary collation for exact keys.
+func (s *SQLiteStore) searchMySQL(conversationID, query string, topK int) ([]Message, error) {
+	rows, err := s.query(
+		`SELECT id, conversation_id, role, content, thinking, thinking_redacted, run_id, created_at, reply_to_id, pinned_skills
+		 FROM messages
+		 WHERE conversation_id = ? AND LOWER(content) LIKE LOWER(?)
+		 ORDER BY created_at DESC
+		 LIMIT ?`,
+		conversationID, "%"+query+"%", topK,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	return scanMessageRows(rows)
+}
+
+func (s *SQLiteStore) searchMySQLAll(filter SearchFilter) ([]Message, error) {
+	clauses, args := filter.whereClauses()
+	where := append([]string{"LOWER(m.content) LIKE LOWER(?)"}, clauses...)
+	args = append([]any{"%" + filter.Query + "%"}, args...)
+	args = append(args, filter.Limit)
+	rows, err := s.query(
+		`SELECT m.id, m.conversation_id, m.role, m.content, m.thinking, m.thinking_redacted, m.run_id, m.created_at, m.reply_to_id, m.pinned_skills
+		 FROM messages m
+		 WHERE `+strings.Join(where, " AND ")+`
+		 ORDER BY m.created_at DESC
+		 LIMIT ?`,
+		args...,
 	)
 	if err != nil {
 		return nil, err

@@ -2185,6 +2185,7 @@ export const zhPack = {
   DRIVER_LABELS: {
   sqlite: '本地文件（SQLite）',
   postgres: 'PostgreSQL 数据库',
+  mysql: 'MySQL 数据库',
   memory: '内存（重启即清空，仅试用）',
 },
   CODE_TITLE: {

@@ -84,7 +84,7 @@ func (s *Server) handlePutStoreSettings(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 	}
-	if driver == "postgres" && strings.TrimSpace(body.DSN) == "" {
+	if (driver == "postgres" || driver == "mysql") && strings.TrimSpace(body.DSN) == "" {
 		writeError(w, http.StatusBadRequest, "dsn_required", "dsn is required for postgres")
 		return
 	}

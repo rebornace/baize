@@ -1,5 +1,15 @@
 # Changelog
 
+## 未发布
+
+### 数据库：MySQL 支持
+
+- 新增 `store.driver: mysql`（`go-sql-driver/mysql`），要求 MySQL 8.0.13+，已用 MySQL 8.0 验证。
+- 存储层新增 MySQL 方言：建表 DDL、`ON DUPLICATE KEY UPDATE` 写入、`GET_LOCK` 迁移锁、`FOR UPDATE SKIP LOCKED` 领取任务。
+- 设置、会话、记忆、日程、身份、技能用量与工件存储均可在 MySQL 上运行；消息搜索使用大小写不敏感 `LIKE`。
+- `store.dsn` 支持 MySQL DSN；自动补 `parseTime=true` 与 UTC。
+- CI 增加 MySQL 8.0 service；新增存储、会话搜索、记忆与日程的 MySQL 测试。
+
 ## 0.49.1 — 2026-11-27
 
 ### 修复

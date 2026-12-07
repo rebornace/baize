@@ -46,7 +46,7 @@ import {
 } from '../components/ui'
 import { driverLabel, friendlyError, STORAGE } from '../strings'
 
-const FALLBACK_DRIVERS = ['memory', 'sqlite', 'postgres']
+const FALLBACK_DRIVERS = ['memory', 'sqlite', 'postgres', 'mysql']
 
 type ConfirmMode = 'hot' | 'restart'
 
@@ -493,7 +493,7 @@ export function StorageSettings() {
 
   function validateForm(): boolean {
     const missingAck = !ack
-    const missingDSN = driver === 'postgres' && !dsn.trim()
+    const missingDSN = (driver === 'postgres' || driver === 'mysql') && !dsn.trim()
     setAckError(missingAck ? STORAGE.ackRequired : null)
     setDsnError(missingDSN ? STORAGE.postgresRequiresDSN : null)
     return !(missingAck || missingDSN)
@@ -560,7 +560,7 @@ export function StorageSettings() {
             </Field>
           )}
 
-          {driver === 'postgres' && (
+          {(driver === 'postgres' || driver === 'mysql') && (
             <Field
               label={STORAGE.dsn}
               hint={

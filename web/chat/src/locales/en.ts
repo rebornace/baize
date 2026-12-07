@@ -2240,6 +2240,7 @@ export const enPack = {
   DRIVER_LABELS: {
     sqlite: 'Local file (SQLite)',
     postgres: 'PostgreSQL database',
+    mysql: 'MySQL database',
     memory: 'In-memory (cleared on restart; trial only)',
   },
   CODE_TITLE: {

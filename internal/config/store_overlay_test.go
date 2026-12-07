@@ -46,6 +46,11 @@ func TestRedactDSN(t *testing.T) {
 			want: "postgres://user@localhost:5432/baize",
 		},
 		{
+			name: "mysql dsn masks password",
+			in:   "baize:secret@tcp(mysql.example.com:3306)/baize?parseTime=true",
+			want: "baize:***@tcp(mysql.example.com:3306)/baize?parseTime=true",
+		},
+		{
 			name: "keyword form masks unquoted password",
 			in:   "host=localhost user=app password=s3cret dbname=baize",
 			want: "host=localhost user=app password=*** dbname=baize",

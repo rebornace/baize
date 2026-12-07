@@ -304,6 +304,9 @@ func (s *SQLStore) q(query string) string {
 	if s.dialect == DialectPostgres {
 		return dbutil.RebindPostgres(query)
 	}
+	if s.dialect == DialectMySQL {
+		return mysqlRewriteUpsert(query)
+	}
 	return query
 }
 
@@ -335,7 +338,7 @@ func formatSQLiteTime(t time.Time) string {
 // timeArg binds a timestamp for the active dialect. Postgres columns are real
 // TIMESTAMPTZ (native time.Time); SQLite stores them as fixed-width RFC3339 text.
 func (s *SQLStore) timeArg(t time.Time) any {
-	if s.dialect == DialectPostgres {
+	if s.dialect == DialectPostgres || s.dialect == DialectMySQL {
 		return t
 	}
 	return formatSQLiteTime(t)
@@ -600,7 +603,9 @@ func isDuplicateColumnErr(err error) bool {
 		return false
 	}
 	msg := strings.ToLower(err.Error())
-	return strings.Contains(msg, "duplicate column") || strings.Contains(msg, "already exists")
+	return strings.Contains(msg, "duplicate column") ||
+		strings.Contains(msg, "duplicate key name") ||
+		strings.Contains(msg, "already exists")
 }
 
 // Close closes the underlying database.

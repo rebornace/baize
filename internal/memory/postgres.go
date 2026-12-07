@@ -217,7 +217,7 @@ func (s *PostgresStore) ListFiltered(ownerID, query, source string, limit, offse
 	argN := 2
 	if q := strings.TrimSpace(query); q != "" {
 		pattern := "%" + escapeLike(q) + "%"
-		where = append(where, fmt.Sprintf("(key ILIKE $%d ESCAPE '\\' OR text ILIKE $%d ESCAPE '\\')", argN, argN+1))
+		where = append(where, fmt.Sprintf("(key ILIKE $%d ESCAPE '!' OR text ILIKE $%d ESCAPE '!')", argN, argN+1))
 		args = append(args, pattern, pattern)
 		argN += 2
 	}

@@ -19,7 +19,7 @@ describe('driverLabel', () => {
     expect(driverLabel('memory')).toBe('内存（重启即清空，仅试用）')
   })
   it('falls back to raw driver for unknown values', () => {
-    expect(driverLabel('mysql')).toBe('mysql')
+    expect(driverLabel('cassandra')).toBe('cassandra')
   })
 })
 

@@ -21,6 +21,11 @@ func Open(driver string, db *sql.DB) (Store, error) {
 			return nil, fmt.Errorf("postgres memory store requires db")
 		}
 		return OpenPostgres(db)
+	case "mysql":
+		if db == nil {
+			return nil, fmt.Errorf("mysql memory store requires db")
+		}
+		return OpenMySQL(db)
 	default:
 		return nil, fmt.Errorf("unsupported memory driver %q", driver)
 	}

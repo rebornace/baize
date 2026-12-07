@@ -12,6 +12,7 @@ listen: ":8080"
 store:
   driver: sqlite
   sqlite_path: ./data/baize.db
+  # MySQL / RDS：driver: mysql，dsn: "user:pass@tcp(host:3306)/baize?parseTime=true&loc=UTC"
 ui:
   enabled: true
 control_plane:

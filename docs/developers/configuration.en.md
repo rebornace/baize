@@ -26,9 +26,9 @@ HTTP listen address; default `:8080`. A non-empty `BAIZE_LISTEN` environment var
 
 | Field | Meaning |
 |------|------|
-| `driver` | Registered drivers such as `sqlite` / `postgres` / `memory` |
+| `driver` | Registered drivers such as `sqlite` / `postgres` / `mysql` / `memory` |
 | `sqlite_path` | SQLite path; when `driver: sqlite` and empty, defaults to `./data/baize.db` |
-| `dsn` | Connection string for Postgres and similar |
+| `dsn` | Connection string for Postgres / MySQL and similar; MySQL example `user:pass@tcp(host:3306)/baize?parseTime=true&loc=UTC` |
 
 ### `ui`
 

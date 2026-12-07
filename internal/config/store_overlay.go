@@ -97,6 +97,17 @@ func RedactDSN(dsn string) string {
 			}
 		}
 	}
+	// MySQL DSN form user:secret@tcp(host:3306)/db -> user:***@tcp(...)
+	if !strings.Contains(out, "://") {
+		if slash := strings.Index(out, "/"); slash > 0 {
+			if at := strings.LastIndex(out[:slash], "@"); at > 0 {
+				prefix := out[:at]
+				if colon := strings.Index(prefix, ":"); colon >= 0 && !strings.ContainsAny(prefix, "= ") {
+					out = out[:colon+1] + "***" + out[at:]
+				}
+			}
+		}
+	}
 	// Keyword/value form (also covers a password= in a URL query string):
 	// password=secret -> password=***
 	return dsnKeywordPassword.ReplaceAllString(out, "${1}${2}=***")

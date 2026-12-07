@@ -26,9 +26,9 @@ HTTP 监听地址，默认 `:8080`。非空环境变量 `BAIZE_LISTEN` 在加载
 
 | 字段 | 含义 |
 |------|------|
-| `driver` | `sqlite` / `postgres` / `memory` 等已注册驱动 |
+| `driver` | `sqlite` / `postgres` / `mysql` / `memory` 等已注册驱动 |
 | `sqlite_path` | SQLite 路径；`driver: sqlite` 且空时默认 `./data/baize.db` |
-| `dsn` | Postgres 等连接串 |
+| `dsn` | Postgres / MySQL 等连接串；MySQL 示例 `user:pass@tcp(host:3306)/baize?parseTime=true&loc=UTC` |
 
 ### `ui`
 

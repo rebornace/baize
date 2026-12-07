@@ -39,7 +39,8 @@ END;
 
 // SQLiteStore persists account memory in SQLite with FTS5 search.
 type SQLiteStore struct {
-	db *sql.DB
+	db    *sql.DB
+	mysql bool
 }
 
 var _ Store = (*SQLiteStore)(nil)
@@ -54,6 +55,23 @@ func OpenSQLite(db *sql.DB) (*SQLiteStore, error) {
 		return nil, fmt.Errorf("migrate account_memory schema: %w", err)
 	}
 	return &SQLiteStore{db: db}, nil
+}
+
+// OpenMySQL opens the memory store on a MySQL-backed database. The table and
+// its unique index are created by the main store schema.
+func OpenMySQL(db *sql.DB) (*SQLiteStore, error) {
+	if db == nil {
+		return nil, fmt.Errorf("db required")
+	}
+	return &SQLiteStore{db: db, mysql: true}, nil
+}
+
+// keyCol quotes the reserved KEY column on MySQL.
+func (s *SQLiteStore) keyCol() string {
+	if s.mysql {
+		return "`key`"
+	}
+	return "key"
 }
 
 func formatMemoryTime(t time.Time) string {
@@ -106,7 +124,7 @@ func (s *SQLiteStore) Upsert(e Entry) (Entry, error) {
 	if e.Key != "" {
 		var existingID string
 		err := tx.QueryRow(
-			`SELECT id FROM account_memory WHERE owner_id = ? AND key = ?`,
+			`SELECT id FROM account_memory WHERE owner_id = ? AND `+s.keyCol()+` = ?`,
 			e.OwnerID, e.Key,
 		).Scan(&existingID)
 		if err != nil && err != sql.ErrNoRows {
@@ -156,7 +174,7 @@ func (s *SQLiteStore) Upsert(e Entry) (Entry, error) {
 	out.CreatedAt = now
 	out.UpdatedAt = now
 	if _, err := tx.Exec(
-		`INSERT INTO account_memory (id, owner_id, key, text, source, created_at, updated_at)
+		`INSERT INTO account_memory (id, owner_id, `+s.keyCol()+`, text, source, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		out.ID, out.OwnerID, out.Key, out.Text, out.Source,
 		formatMemoryTime(out.CreatedAt), formatMemoryTime(out.UpdatedAt),
@@ -173,7 +191,7 @@ func (s *SQLiteStore) updateEntryTx(tx *sql.Tx, id string, e Entry, now time.Tim
 	var prev Entry
 	var created, updated string
 	err := tx.QueryRow(
-		`SELECT id, owner_id, key, text, source, created_at, updated_at FROM account_memory WHERE id = ?`,
+		`SELECT id, owner_id, `+s.keyCol()+`, text, source, created_at, updated_at FROM account_memory WHERE id = ?`,
 		id,
 	).Scan(&prev.ID, &prev.OwnerID, &prev.Key, &prev.Text, &prev.Source, &created, &updated)
 	if err != nil {
@@ -194,7 +212,7 @@ func (s *SQLiteStore) updateEntryTx(tx *sql.Tx, id string, e Entry, now time.Tim
 	}
 	prev.UpdatedAt = now
 	if _, err := tx.Exec(
-		`UPDATE account_memory SET key = ?, text = ?, source = ?, updated_at = ? WHERE id = ?`,
+		`UPDATE account_memory SET `+s.keyCol()+` = ?, text = ?, source = ?, updated_at = ? WHERE id = ?`,
 		prev.Key, prev.Text, prev.Source, formatMemoryTime(prev.UpdatedAt), id,
 	); err != nil {
 		return Entry{}, err
@@ -204,7 +222,7 @@ func (s *SQLiteStore) updateEntryTx(tx *sql.Tx, id string, e Entry, now time.Tim
 
 func (s *SQLiteStore) Get(id string) (Entry, error) {
 	row := s.db.QueryRow(
-		`SELECT id, owner_id, key, text, source, created_at, updated_at FROM account_memory WHERE id = ?`,
+		`SELECT id, owner_id, `+s.keyCol()+`, text, source, created_at, updated_at FROM account_memory WHERE id = ?`,
 		id,
 	)
 	e, err := scanEntry(row)
@@ -224,8 +242,8 @@ func (s *SQLiteStore) GetByOwnerKey(ownerID, key string) (Entry, bool, error) {
 		return Entry{}, false, nil
 	}
 	row := s.db.QueryRow(
-		`SELECT id, owner_id, key, text, source, created_at, updated_at
-		 FROM account_memory WHERE owner_id = ? AND key = ?`,
+		`SELECT id, owner_id, `+s.keyCol()+`, text, source, created_at, updated_at
+		 FROM account_memory WHERE owner_id = ? AND `+s.keyCol()+` = ?`,
 		ownerID, key,
 	)
 	e, err := scanEntry(row)
@@ -265,21 +283,25 @@ func (s *SQLiteStore) ListFiltered(ownerID, query, source string, limit, offset 
 	args := []any{ownerID}
 	if q := strings.TrimSpace(query); q != "" {
 		pattern := "%" + escapeLike(q) + "%"
-		where = append(where, "(key LIKE ? ESCAPE '\\' OR text LIKE ? ESCAPE '\\')")
+		where = append(where, "("+s.keyCol()+" LIKE ? ESCAPE '!' OR text LIKE ? ESCAPE '!')")
 		args = append(args, pattern, pattern)
 	}
 	if src := strings.TrimSpace(source); src != "" {
 		where = append(where, "source = ?")
 		args = append(args, src)
 	}
-	querySQL := `SELECT id, owner_id, key, text, source, created_at, updated_at
+	querySQL := `SELECT id, owner_id, ` + s.keyCol() + `, text, source, created_at, updated_at
 		FROM account_memory WHERE ` + strings.Join(where, " AND ") + `
 		ORDER BY updated_at DESC, id ASC`
 	if limit > 0 {
 		querySQL += " LIMIT ? OFFSET ?"
 		args = append(args, limit, offset)
 	} else if offset > 0 {
-		querySQL += " LIMIT -1 OFFSET ?"
+		if s.mysql {
+			querySQL += " LIMIT 18446744073709551615 OFFSET ?"
+		} else {
+			querySQL += " LIMIT -1 OFFSET ?"
+		}
 		args = append(args, offset)
 	}
 	rows, err := s.db.Query(querySQL, args...)
@@ -307,6 +329,13 @@ func (s *SQLiteStore) Search(ownerID, query string, topK int) ([]Entry, error) {
 		return nil, nil
 	}
 
+	if s.mysql {
+		candidates, err := s.searchLIKE(ownerID, q)
+		if err != nil {
+			return nil, err
+		}
+		return rankSearchResults(candidates, q, topK), nil
+	}
 	candidates, err := s.searchFTS(ownerID, q)
 	if err != nil || len(candidates) == 0 {
 		like, likeErr := s.searchLIKE(ownerID, q)
@@ -350,18 +379,17 @@ func (s *SQLiteStore) searchFTS(ownerID, query string) ([]Entry, error) {
 }
 
 func escapeLike(s string) string {
-	s = strings.ReplaceAll(s, `\`, `\\`)
-	s = strings.ReplaceAll(s, `%`, `\%`)
-	s = strings.ReplaceAll(s, `_`, `\_`)
+	s = strings.ReplaceAll(s, `%`, `!%`)
+	s = strings.ReplaceAll(s, `_`, `!_`)
 	return s
 }
 
 func (s *SQLiteStore) searchLIKE(ownerID, query string) ([]Entry, error) {
 	pattern := "%" + escapeLike(query) + "%"
 	rows, err := s.db.Query(
-		`SELECT id, owner_id, key, text, source, created_at, updated_at
+		`SELECT id, owner_id, `+s.keyCol()+`, text, source, created_at, updated_at
 		 FROM account_memory
-		 WHERE owner_id = ? AND text LIKE ? ESCAPE '\'`,
+		 WHERE owner_id = ? AND text LIKE ? ESCAPE '!'`,
 		ownerID, pattern,
 	)
 	if err != nil {
@@ -412,7 +440,7 @@ func rankSearchResults(candidates []Entry, query string, topK int) []Entry {
 func (s *SQLiteStore) Forget(ownerID, key, text string) (int, error) {
 	if key != "" {
 		res, err := s.db.Exec(
-			`DELETE FROM account_memory WHERE owner_id = ? AND key = ?`,
+			`DELETE FROM account_memory WHERE owner_id = ? AND `+s.keyCol()+` = ?`,
 			ownerID, key,
 		)
 		if err != nil {

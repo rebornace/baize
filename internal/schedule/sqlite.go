@@ -69,6 +69,7 @@ func isDuplicateColumnErr(err error) bool {
 type SQLStore struct {
 	db         *sql.DB
 	rebind     func(string) string
+	mysql      bool
 	scanSerial sync.Mutex
 }
 
@@ -134,6 +135,9 @@ WHERE ? <> ? OR ? = ? OR (
 }
 
 func (s *SQLStore) ClaimDue(now time.Time) (Item, bool, error) {
+	if s.mysql {
+		return s.claimDueMySQL(now)
+	}
 	nowS := formatScheduleTime(now.UTC())
 	row := s.db.QueryRow(s.q(`
 UPDATE conversation_schedules
@@ -155,6 +159,45 @@ RETURNING id, owner_id, conversation_id, instruction, kind, timezone, fire_at, t
 	if err != nil {
 		return Item{}, false, err
 	}
+	return it, true, nil
+}
+
+// claimDueMySQL claims one due schedule with SELECT ... FOR UPDATE SKIP LOCKED,
+// because MySQL has no UPDATE ... RETURNING.
+func (s *SQLStore) claimDueMySQL(now time.Time) (Item, bool, error) {
+	nowS := formatScheduleTime(now.UTC())
+	claimUntil := formatScheduleTime(now.UTC().Add(ClaimLease))
+	tx, err := s.db.Begin()
+	if err != nil {
+		return Item{}, false, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	row := tx.QueryRow(`
+SELECT id, owner_id, conversation_id, instruction, kind, timezone, fire_at, time_of_day, weekday,
+  status, next_run_at, running_run_id, claim_expires_at, last_error, max_retries, retry_count, revision
+FROM conversation_schedules
+WHERE status = ? AND running_run_id = '' AND next_run_at <= ?
+ORDER BY next_run_at ASC, id ASC
+LIMIT 1
+FOR UPDATE SKIP LOCKED`, StatusActive, nowS)
+	it, err := scanScheduleRow(row)
+	if err == sql.ErrNoRows {
+		return Item{}, false, nil
+	}
+	if err != nil {
+		return Item{}, false, err
+	}
+	if _, err := tx.Exec(`UPDATE conversation_schedules
+SET running_run_id = ?, claim_expires_at = ?, revision = revision + 1
+WHERE id = ? AND running_run_id = ''`, ClaimPending, claimUntil, it.ID); err != nil {
+		return Item{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return Item{}, false, err
+	}
+	it.RunningRunID = ClaimPending
+	it.ClaimExpiresAt = now.UTC().Add(ClaimLease)
+	it.Revision++
 	return it, true, nil
 }
 
@@ -465,6 +508,16 @@ func scanScheduleRows(rows *sql.Rows) (Item, error) {
 }
 
 // openPostgresSQLStore is used from postgres.go.
+// OpenMySQL opens the schedule store on a MySQL-backed database. The table
+// and its columns are created by the main store schema (store.OpenMySQL), so
+// no DDL runs here.
+func OpenMySQL(db *sql.DB) (*SQLStore, error) {
+	if db == nil {
+		return nil, fmt.Errorf("schedule: db required")
+	}
+	return &SQLStore{db: db, mysql: true}, nil
+}
+
 func openPostgresSQLStore(db *sql.DB) (*SQLStore, error) {
 	if err := MigrateConversationSchedules(db); err != nil {
 		return nil, err
