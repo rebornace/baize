@@ -306,12 +306,17 @@ func newAPIServer(cfg config.Config, configPath string) (*api.Server, io.Closer,
 	provider := baseProvider
 	var profileSrc *llm.StoreProfileSource
 	switch strings.ToLower(cfg.LLM.Provider) {
-	case "", "mock":
-		// demo/test path: keep baseProvider as-is.
+	case "mock":
+		// explicit demo/test path: keep the mock provider.
 	default:
-		if err := seedModelProfile(st, cfg); err != nil {
-			_ = closer.Close()
-			return nil, nil, err
+		// No provider or openai_compatible: route through stored model profiles
+		// so models added in the console work without a restart. An empty llm
+		// section seeds nothing.
+		if strings.TrimSpace(cfg.LLM.Model) != "" {
+			if err := seedModelProfile(st, cfg); err != nil {
+				_ = closer.Close()
+				return nil, nil, err
+			}
 		}
 		profileSrc = &llm.StoreProfileSource{Store: st}
 		sw := llm.NewSwitch(profileSrc)

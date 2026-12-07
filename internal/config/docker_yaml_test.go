@@ -9,10 +9,10 @@ import (
 )
 
 func TestValidateRequiresAPIKey(t *testing.T) {
-	cfg, err := config.Load(filepath.Join("..", "..", "configs", "config.yaml"))
-	if err != nil {
-		t.Fatal(err)
-	}
+	cfg := config.Config{}
+	cfg.LLM.Provider = "openai_compatible"
+	cfg.LLM.BaseURL = "https://api.example.com"
+	cfg.LLM.Model = "test-model"
 	if err := config.Validate(cfg); err == nil {
 		t.Fatal("expected error when API key unset")
 	}
@@ -20,6 +20,20 @@ func TestValidateRequiresAPIKey(t *testing.T) {
 	defer os.Unsetenv("BAIZE_API_KEY")
 	if err := config.Validate(cfg); err != nil {
 		t.Fatalf("unexpected: %v", err)
+	}
+}
+
+func TestValidateAllowsEmptyLLM(t *testing.T) {
+	if err := config.Validate(config.Config{}); err != nil {
+		t.Fatalf("empty llm section should be valid: %v", err)
+	}
+}
+
+func TestValidateRejectsPartialLLM(t *testing.T) {
+	cfg := config.Config{}
+	cfg.LLM.BaseURL = "https://api.example.com"
+	if err := config.Validate(cfg); err == nil {
+		t.Fatal("expected error for llm fields without a provider")
 	}
 }
 
@@ -36,8 +50,8 @@ func TestConfigYAMLProductionDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.LLM.Provider != "openai_compatible" {
-		t.Fatalf("llm.provider=%q", cfg.LLM.Provider)
+	if cfg.LLM.Provider != "" {
+		t.Fatalf("llm.provider=%q want empty (models are added in the console)", cfg.LLM.Provider)
 	}
 	if cfg.Connector.ID != "" {
 		t.Fatalf("connector.id=%q want empty", cfg.Connector.ID)

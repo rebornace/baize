@@ -36,7 +36,7 @@ HTTP 监听地址，默认 `:8080`。非空环境变量 `BAIZE_LISTEN` 在加载
 
 ### `llm`
 
-启动期默认模型（首次可种子到库内 model profile；之后以库 / 设置为准）：
+可留空。为空时直接启动，到操作台「设置 → 模型」添加；配置时作为首次启动的默认模型（之后以模型页为准）：
 
 | 字段 | 默认 / 说明 |
 |------|-------------|
@@ -211,7 +211,7 @@ channels:
 | 变量 | 作用 |
 |------|------|
 | `BAIZE_LISTEN` | 非空时覆盖 YAML `listen` |
-| `BAIZE_API_KEY` | 默认 LLM Key（可由 `llm.api_key_env` 改名） |
+| `BAIZE_API_KEY` | 默认 LLM Key（仅在配置了 `llm` 时使用；可由 `llm.api_key_env` 改名） |
 | `BAIZE_CORS_ORIGINS` | 逗号分隔的浏览器 Origin；非空时为控制面 API 开 CORS（Capacitor 捆绑 www 跨域调用）。手机壳优先用同源 `/ui`，见 [移动端](./mobile.md) |
 | `BAIZE_SETTINGS_KEY` | 设置 / 收件箱 / MCP OAuth 等密封；未设置时无法密封或打开密钥（相关写接口返回 400），生产必须配置 |
 | `BAIZE_OPERATOR_TOKEN` / `BAIZE_ADMIN_TOKEN` / `BAIZE_VIEWER_TOKEN` 等 | 经 YAML `env:…` 引用，非硬编码名 |

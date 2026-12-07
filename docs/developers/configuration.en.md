@@ -36,7 +36,7 @@ HTTP listen address; default `:8080`. A non-empty `BAIZE_LISTEN` environment var
 
 ### `llm`
 
-Startup default model (may seed a model profile in the store on first run; afterward the store / settings win):
+Optional. When empty, the server starts without a model and you add one in **Settings → Models**. When set, it seeds the first model profile (the Models page wins afterward):
 
 | Field | Default / notes |
 |------|-------------|
@@ -211,7 +211,7 @@ channels:
 | Variable | Role |
 |------|------|
 | `BAIZE_LISTEN` | When non-empty, overrides YAML `listen` |
-| `BAIZE_API_KEY` | Default LLM key (rename via `llm.api_key_env`) |
+| `BAIZE_API_KEY` | Default LLM key (only used when `llm` is configured; rename via `llm.api_key_env`) |
 | `BAIZE_CORS_ORIGINS` | Comma-separated browser Origins; when set, enables CORS on the control-plane API (Capacitor bundled www). Prefer same-origin `/ui` for the phone shell — see [Mobile](./mobile.en.md) |
 | `BAIZE_SETTINGS_KEY` | Sealing for settings / inbox / MCP OAuth, etc.; when unset, secrets cannot be sealed or opened (the related write endpoints return 400) — required in production |
 | `BAIZE_OPERATOR_TOKEN` / `BAIZE_ADMIN_TOKEN` / `BAIZE_VIEWER_TOKEN`, etc. | Referenced via YAML `env:…`, not hard-coded names |

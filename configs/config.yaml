@@ -19,13 +19,14 @@ control_plane:
   operator_token: ""   # 生产建议 env:BAIZE_OPERATOR_TOKEN / env:BAIZE_ADMIN_TOKEN
   admin_token: ""
   viewer_token: ""     # 只读角色；env:BAIZE_VIEWER_TOKEN
-llm:
-  provider: openai_compatible
-  base_url: https://api.deepseek.com
-  model: deepseek-chat
-  disable_thinking: true
-  # supports_vision: false   # default; set true for vision-capable models (e.g. gpt-4o)
-  api_key_env: BAIZE_API_KEY
+# 模型可留空：启动后在操作台「设置 → 模型」添加。也可在此预置一个默认模型：
+# llm:
+#   provider: openai_compatible
+#   base_url: https://api.deepseek.com
+#   model: deepseek-chat
+#   disable_thinking: true
+#   # supports_vision: false   # default; set true for vision-capable models (e.g. gpt-4o)
+#   api_key_env: BAIZE_API_KEY
 skills:
   # 核心内置 Skill（默认仅扫描此目录）
   builtin_dir: ./skills
