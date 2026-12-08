@@ -1,5 +1,0 @@
-[
-  {"type": "run.started", "data": {}},
-  {"type": "llm.tool_call", "data": {"id": "c1", "name": "update_ticket_status", "arguments": {"id": "demo-1", "status": "closed"}}},
-  {"type": "hitl.waiting", "data": {"tool_name": "update_ticket_status", "arguments": {"id": "demo-1", "status": "closed"}}}
-]
