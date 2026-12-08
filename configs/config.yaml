@@ -1,6 +1,6 @@
 # 默认配置：baize serve（等价 baize serve -config configs/config.yaml）。
 # 本地覆盖：复制为 configs/config.local.yaml（已 gitignore）后修改，再用 -config 指定。
-# 启动前须 export BAIZE_API_KEY（见 llm.api_key_env）。
+# 模型可留空，启动后在操作台「设置 → 模型」添加；若在下方预置 llm，再 export 对应 api_key_env。
 listen: "127.0.0.1:8080"
 # runtime:
 #   public_base_url: "https://baize.example:8080"  # 侧车 callback + 托管登录/MCP 重登链接基址；空则不注入 callback、外网打不开托管页

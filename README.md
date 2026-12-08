@@ -96,10 +96,10 @@ All 390 abilities in the first turn measured about 85k input tokens; at cap 16, 
 
 ## Quick start
 
-Go 1.27+, Node.js 20+ (builds the web console), and an OpenAI-compatible API key.
+Go 1.27+, Node.js 20+ (builds the web console). A model key is optional at startup—you can add models in the console under Settings → Models.
 
 ```bash
-cp .env.example .env        # set BAIZE_API_KEY=sk-...
+cp .env.example .env        # optional: BAIZE_API_KEY=…; set BAIZE_SETTINGS_KEY for encrypted settings
 ```
 
 ```powershell
@@ -114,7 +114,7 @@ cp .env.example .env        # set BAIZE_API_KEY=sk-...
 - Skip UI rebuild: `.\serve.cmd -SkipUI` / `BAIZE_SKIP_UI=1`
 - Force UI rebuild: `.\serve.cmd -ForceUI` / `BAIZE_FORCE_UI=1`
 
-Open the console and send a message. To change the model or wire a system, copy `configs/config.yaml` to `configs/config.local.yaml` (git-ignored) and start with `-config`.
+Open the console, add a model if none is configured, then send a message. To preset YAML or wire systems offline, copy `configs/config.yaml` to `configs/config.local.yaml` (git-ignored) and start with `-config`.
 
 ---
 
@@ -132,7 +132,8 @@ baize/
 ```
 
 ```bash
-BAIZE_API_KEY=sk-your-model-key
+# optional at first start — add models in Settings → Models, or set:
+# BAIZE_API_KEY=sk-your-model-key
 BAIZE_SETTINGS_KEY=a-long-random-string
 # optional: BAIZE_LISTEN=:8080
 ```

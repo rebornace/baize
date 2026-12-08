@@ -96,10 +96,10 @@
 
 ## 快速开始
 
-需要 Go 1.27+、Node.js 20+（会构建网页操作台），以及兼容 OpenAI 接口的模型密钥。
+需要 Go 1.27+、Node.js 20+（会构建网页操作台）。启动时不必先配模型密钥，可在操作台「设置 → 模型」添加。
 
 ```bash
-cp .env.example .env        # 填写 BAIZE_API_KEY=sk-...
+cp .env.example .env        # 可选填 BAIZE_API_KEY；加密设置建议填 BAIZE_SETTINGS_KEY
 ```
 
 ```powershell
@@ -114,7 +114,7 @@ cp .env.example .env        # 填写 BAIZE_API_KEY=sk-...
 - 跳过前端重建：`.\serve.cmd -SkipUI` / `BAIZE_SKIP_UI=1`
 - 强制重建前端：`.\serve.cmd -ForceUI` / `BAIZE_FORCE_UI=1`
 
-打开操作台即可发消息。换模型或接业务：复制 `configs/config.yaml` 为 `configs/config.local.yaml`（已忽略进库），用 `-config` 启动。
+打开操作台；若尚未配置模型，先在设置里添加，再发消息。要用 YAML 预置或离线接业务：复制 `configs/config.yaml` 为 `configs/config.local.yaml`（已忽略进库），用 `-config` 启动。
 
 ---
 
@@ -132,7 +132,8 @@ baize/
 ```
 
 ```bash
-BAIZE_API_KEY=sk-你的模型密钥
+# 首次可不填模型密钥，到操作台「设置 → 模型」添加；或在此预置：
+# BAIZE_API_KEY=sk-你的模型密钥
 BAIZE_SETTINGS_KEY=一串足够长的随机字符
 # 可选：BAIZE_LISTEN=:8080
 ```

@@ -25,11 +25,11 @@ go test -count=1 ./...
 本地须与 CI 一致跑全量：
 
 ```bash
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 golangci-lint run ./... --timeout=5m
 ```
 
-集成测试若依赖 Postgres，可设置 `BAIZE_TEST_PG_DSN`（CI 已注入）。
+集成测试若依赖 Postgres / MySQL，可设置 `BAIZE_TEST_PG_DSN` / `BAIZE_TEST_MYSQL_DSN`（CI 已注入对应 service）。
 
 ## 前端（`web/chat`）
 
@@ -43,7 +43,7 @@ npx tsc --noEmit
 
 ## 本地启动
 
-仓库根目录，先在 `.env` 中配好 `BAIZE_API_KEY`：
+仓库根目录复制 `.env.example` 为 `.env`。模型密钥可选：未配置时进程仍可启动，在操作台「设置 → 模型」添加；加密设置建议填写 `BAIZE_SETTINGS_KEY`。
 
 - Windows：`.\serve.cmd`
 - Unix：`./scripts/serve.sh`
@@ -63,7 +63,7 @@ npx tsc --noEmit
 | `web/chat/src/pages/chat/` | Chat 页 hooks/子组件；入口 `pages/ChatPage.tsx` |
 | `web/chat/src/pages/` | Settings 入口页；Tools/Models/MCP Export 等已拆子目录（如 `pages/tools/`） |
 | `internal/run/` | Run 引擎；`engine.go` 入口/循环，步进/流式等见 `engine_*.go` |
-| `internal/store/` | 持久化；`sqlite.go` 打开/迁移，实体 SQL 见 `sqlite_*.go` |
+| `internal/store/` | 持久化；默认 SQLite，另有 `postgres` / `mysql` / `memory`；实体 SQL 按方言拆分 |
 
 ## 贡献
 

@@ -25,11 +25,11 @@ go test -count=1 ./...
 Local runs must match CI (full suite):
 
 ```bash
-go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.4.0
+go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 golangci-lint run ./... --timeout=5m
 ```
 
-Integration tests that need Postgres may use `BAIZE_TEST_PG_DSN` (injected in CI).
+Integration tests that need Postgres / MySQL may use `BAIZE_TEST_PG_DSN` / `BAIZE_TEST_MYSQL_DSN` (CI injects matching services).
 
 ## Frontend (`web/chat`)
 
@@ -43,7 +43,7 @@ npx tsc --noEmit
 
 ## Run locally
 
-Set `BAIZE_API_KEY` in `.env`, then from the repo root:
+Copy `.env.example` to `.env` at the repo root. A model key is optional: the process starts without one; add models under Settings → Models. Set `BAIZE_SETTINGS_KEY` if you want encrypted settings at rest.
 
 - Windows: `.\serve.cmd`
 - Unix: `./scripts/serve.sh`
@@ -63,7 +63,7 @@ Uses `configs/config.yaml` by default; to override, copy it to `configs/config.l
 | `web/chat/src/pages/chat/` | Chat page hooks/components; entry `pages/ChatPage.tsx` |
 | `web/chat/src/pages/` | Settings entry pages; Tools/Models/MCP Export split into subdirs (e.g. `pages/tools/`) |
 | `internal/run/` | Run engine; `engine.go` entry/loop; step/stream helpers in `engine_*.go` |
-| `internal/store/` | Persistence; `sqlite.go` open/migrate; entity SQL in `sqlite_*.go` |
+| `internal/store/` | Persistence; SQLite by default, plus `postgres` / `mysql` / `memory`; entity SQL split by dialect |
 
 ## Contributing
 

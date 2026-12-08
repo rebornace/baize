@@ -37,7 +37,7 @@ Baize Runtime (Go)
 - **可选可观测性**：`runtime.otel_otlp_endpoint` 非空时订阅 eventbus，将 Run / `tool.result`（及 MCP 导出调用）导出为 OTLP span；Chat `tool.result` span 含 `baize.contract_hash` / `baize.catalog_revision`（事件 Data 有时）。空 endpoint 则零开销关闭。事件可带非密钥审计字段（如 `connector_id`），永不写 token/密码。接口变更出站告警走 `events.webhook`，**不是**必选 OTel。**进程内**另提供 Admin 的 `GET /metrics` 与近期日志缓冲（设置 → 运行指标）；二者均不跨重启持久化。`log_format` / OTel 端点可在设置 → 运行参数 → **观测** 热更新（KV 覆盖，不写 YAML）。
 - **连接器出站 mTLS**：OpenAPI / HTTP 插件 / **MCP HTTP** 连接器可配 `tls`（`cert_file` / `key_file` / 可选 `ca_file`，本机文件路径）；工具 invoke（及 MCP HTTP discover）使用客户端证书。与 `auth.mode` 正交。Store 只存路径。设置页连接器编辑器「出站 TLS / mTLS」可填路径。**stdio** MCP 不适用。
 - **MCP 导出**：Runtime 作为 MCP 服务端（`/v0/mcp/export`），把工具目录的只读子集提供给 Cursor、Claude Desktop、豆包等支持 MCP 的 Agent 客户端；与「MCP 桥」方向相反，不经白泽自己的大语言模型。导出 Key 可配置 **`identity_slots`**（按连接器 / 可选角色绑定身份）——权限边界是**下游业务账号**，不是终端用户 IdP OBO。下游鉴权失败时优先 URL elicitation，客户端不支持 elicitation 时工具错误中**立即**带上公网托管登录 URL（`hosted_login_url`），勿把密码贴进 Agent 对话。`auth.mode: passthrough` 仅把该次 Chat Run 的白名单头带给下游，同样不是 OBO。
-- **存储**：默认 SQLite；支持 `postgres` / `memory`。Blob：`file` / `s3` / `memory`。
+- **存储**：默认 SQLite；支持 `postgres` / `mysql`（8.0.13+）/ `memory`。Blob：`file` / `s3` / `memory`。应用内备份/恢复仅 SQLite；Postgres / MySQL 用库侧备份。
 - **控制面鉴权**：可选 operator / admin 口令；详见 [http-api](./http-api.md) 与 [configuration](./configuration.md)。
 
 ## 插件协议 v0（HTTP + JSON）
