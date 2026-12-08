@@ -29,7 +29,7 @@ func evidenceEvalDir(t *testing.T) string {
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "scripts", "evidence-eval"))
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "eval", "testdata", "evidence-eval"))
 }
 
 func TestScoreSkillEvalCaseFromEvents(t *testing.T) {

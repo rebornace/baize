@@ -19,7 +19,7 @@ func evidenceEvalDir(t *testing.T) string {
 	if !ok {
 		t.Fatal("runtime.Caller failed")
 	}
-	return filepath.Clean(filepath.Join(filepath.Dir(file), "..", "..", "scripts", "evidence-eval"))
+	return filepath.Clean(filepath.Join(filepath.Dir(file), "testdata", "evidence-eval"))
 }
 
 func loadFixtureEvents(t *testing.T, name string) []store.Event {
