@@ -54,6 +54,8 @@ func TestSyncWritesManagedPackage(t *testing.T) {
 		"不要再调用",
 		"浏览器托管登录",
 		"在对话里向用户索要账号",
+		"浏览器登录",
+		"不要主动索要密码",
 	} {
 		if !strings.Contains(content, want) {
 			t.Fatalf("SKILL.md missing %q\n%s", want, content)

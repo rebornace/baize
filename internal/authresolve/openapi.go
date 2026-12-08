@@ -11,18 +11,8 @@ import (
 type OpenAPISecurityResolver struct{}
 
 func (OpenAPISecurityResolver) Resolve(_ context.Context, in ResolveInput) Result {
-	if in.ForceIdentityID != "" {
-		if id, ok := findByID(in.Identities, in.ForceIdentityID); ok {
-			return resultFromIdentity(id)
-		}
-	}
-
-	if len(in.SecuritySchemes) > 0 {
-		if id, ok := pickFromCandidates(filterScheme(in.Identities, in.SecuritySchemes)); ok {
-			return resultFromIdentity(id)
-		}
-	} else if id, ok := pickFromCandidates(filterActive(in.Identities)); ok {
-		return resultFromIdentity(id)
+	if cands := CandidateIdentities(in); len(cands) > 0 {
+		return resultFromIdentity(cands[0])
 	}
 
 	if len(in.DefaultHeaders) > 0 {
@@ -31,17 +21,56 @@ func (OpenAPISecurityResolver) Resolve(_ context.Context, in ResolveInput) Resul
 			OK:      true,
 		}
 	}
+	return Result{}
+}
 
-	// OpenAPI security entries are often component names (e.g. bearerAuth),
-	// while hosted-login / capture store scheme types (e.g. bearer). After
-	// static defaults, still use any usable session credential.
-	if len(in.SecuritySchemes) > 0 {
-		if id, ok := pickFromCandidates(filterActive(in.Identities)); ok {
-			return resultFromIdentity(id)
+// CandidateIdentities returns identities to try for a tool call, preferred
+// first. Callers should invoke with the first, and on auth failure walk the
+// rest (same conversation may hold both a weak and a privileged login).
+func CandidateIdentities(in ResolveInput) []identity.Identity {
+	if in.ForceIdentityID != "" {
+		if id, ok := findByID(in.Identities, in.ForceIdentityID); ok && !isExpired(id) {
+			return []identity.Identity{id}
 		}
 	}
 
-	return Result{}
+	preferCookie := prefersSessionCookie(in.ToolPath)
+	var pool []identity.Identity
+	if len(in.SecuritySchemes) > 0 {
+		pool = filterScheme(in.Identities, in.SecuritySchemes)
+		if len(pool) == 0 {
+			pool = filterActive(in.Identities)
+		}
+	} else {
+		pool = filterActive(in.Identities)
+	}
+	if len(pool) == 0 {
+		return nil
+	}
+
+	primary := preferCredentialClass(pool, preferCookie)
+	primarySet := map[string]bool{}
+	for _, id := range primary {
+		primarySet[id.ID] = true
+	}
+	var secondary []identity.Identity
+	for _, id := range pool {
+		if !primarySet[id.ID] {
+			secondary = append(secondary, id)
+		}
+	}
+	out := append(orderCandidates(primary), orderCandidates(secondary)...)
+	return out
+}
+
+func prefersSessionCookie(toolPath string) bool {
+	p := strings.ToLower(strings.TrimSpace(toolPath))
+	if p == "" {
+		return false
+	}
+	return strings.Contains(p, "/anxuadmin") ||
+		strings.Contains(p, "/admin/") ||
+		strings.HasSuffix(p, "/admin")
 }
 
 func findByID(ids []identity.Identity, id string) (identity.Identity, bool) {
@@ -121,66 +150,91 @@ func numericClaim(v any) (float64, bool) {
 	}
 }
 
-func pickFromCandidates(ids []identity.Identity) (identity.Identity, bool) {
-	if len(ids) == 0 {
+func pickFromCandidates(ids []identity.Identity, preferCookie bool) (identity.Identity, bool) {
+	ordered := orderCandidates(preferCredentialClass(ids, preferCookie))
+	if len(ordered) == 0 {
 		return identity.Identity{}, false
 	}
-
-	var defaults []identity.Identity
-	for _, id := range ids {
-		if id.IsDefault {
-			defaults = append(defaults, id)
-		}
-	}
-	if len(defaults) == 1 {
-		return defaults[0], true
-	}
-	if len(defaults) > 1 {
-		return pickLatestLastUsed(defaults), true
-	}
-
-	if latest, ok := pickByLastUsed(ids); ok {
-		return latest, true
-	}
-
-	var nonEnv []identity.Identity
-	for _, id := range ids {
-		if id.Source != identity.SourceEnv {
-			nonEnv = append(nonEnv, id)
-		}
-	}
-	if len(nonEnv) == 1 {
-		return nonEnv[0], true
-	}
-
-	return identity.Identity{}, false
+	return ordered[0], true
 }
 
-func pickByLastUsed(ids []identity.Identity) (identity.Identity, bool) {
-	if len(ids) == 0 {
-		return identity.Identity{}, false
+// orderCandidates prefers recently successful (LastUsed) identities, then the
+// workspace default, then remaining non-env rows. This lets a privileged login
+// used on a prior admin call win the next admin call even if a weaker account
+// is still marked default.
+func orderCandidates(ids []identity.Identity) []identity.Identity {
+	if len(ids) <= 1 {
+		return append([]identity.Identity(nil), ids...)
 	}
-	allZero := true
-	for _, id := range ids {
-		if !id.LastUsedAt.IsZero() {
-			allZero = false
-			break
+	out := append([]identity.Identity(nil), ids...)
+	// Stable-ish sort: higher rank first.
+	for i := 0; i < len(out); i++ {
+		best := i
+		for j := i + 1; j < len(out); j++ {
+			if candidateRank(out[j], out[best]) > 0 {
+				best = j
+			}
+		}
+		if best != i {
+			out[i], out[best] = out[best], out[i]
 		}
 	}
-	if allZero {
-		return identity.Identity{}, false
-	}
-	return pickLatestLastUsed(ids), true
+	return out
 }
 
-func pickLatestLastUsed(ids []identity.Identity) identity.Identity {
-	latest := ids[0]
-	for _, id := range ids[1:] {
-		if id.LastUsedAt.After(latest.LastUsedAt) {
-			latest = id
+func candidateRank(a, b identity.Identity) int {
+	// Positive => a is better than b.
+	aUsed, bUsed := !a.LastUsedAt.IsZero(), !b.LastUsedAt.IsZero()
+	switch {
+	case aUsed && bUsed:
+		if a.LastUsedAt.After(b.LastUsedAt) {
+			return 1
+		}
+		if b.LastUsedAt.After(a.LastUsedAt) {
+			return -1
+		}
+	case aUsed && !bUsed:
+		return 1
+	case !aUsed && bUsed:
+		return -1
+	}
+	if a.IsDefault != b.IsDefault {
+		if a.IsDefault {
+			return 1
+		}
+		return -1
+	}
+	if (a.Source != identity.SourceEnv) != (b.Source != identity.SourceEnv) {
+		if a.Source != identity.SourceEnv {
+			return 1
+		}
+		return -1
+	}
+	return 0
+}
+
+func preferCredentialClass(ids []identity.Identity, preferCookie bool) []identity.Identity {
+	if len(ids) <= 1 {
+		return ids
+	}
+	var matched []identity.Identity
+	for _, id := range ids {
+		_, hasCookie := id.CredentialHeaders["Cookie"]
+		_, hasAuth := id.CredentialHeaders["Authorization"]
+		if preferCookie {
+			if hasCookie {
+				matched = append(matched, id)
+			}
+			continue
+		}
+		if hasAuth {
+			matched = append(matched, id)
 		}
 	}
-	return latest
+	if len(matched) > 0 {
+		return matched
+	}
+	return ids
 }
 
 func resultFromIdentity(id identity.Identity) Result {

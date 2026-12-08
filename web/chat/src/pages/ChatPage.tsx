@@ -57,7 +57,7 @@ import { freshPendingApprovals, pendingDocumentTitle } from '../pendingNotice'
 import { loadThinkingChoice, saveThinkingChoice } from '../thinkingChoice'
 import { isLikelyCloudModelBaseURL } from '../modelEndpoint'
 import { AUTO_MODEL_ID, isAutoChoice } from '../modelSelect'
-import { resolveChatLoginBanner } from '../loginEntry'
+import { pinnedSkillsForLoginBanner, resolveChatLoginBanner } from '../loginEntry'
 import { openExternal } from '../openExternal'
 import { CHAT, EVAL, friendlyError, GOAL, LOGIN_AT, loginBrowserError } from '../strings'
 import { useStickToBottom } from '../useStickToBottom'
@@ -643,12 +643,24 @@ export function ChatPage() {
   const composerDisabled = run.busy || session.historyMutating
   const showStop = Boolean(run.liveRunId && run.busy)
 
+  const loginBannerPinnedSkills = useMemo(
+    () => pinnedSkillsForLoginBanner(session.messages, run.liveRunId),
+    [session.messages, run.liveRunId],
+  )
   const pendingLogin = useMemo(
-    () => resolveChatLoginBanner(run.liveRunId, liveBlocks, toolCatalog, run.liveEvents),
-    [run.liveRunId, liveBlocks, run.liveEvents, toolCatalog],
+    () =>
+      resolveChatLoginBanner(
+        run.liveRunId,
+        liveBlocks,
+        toolCatalog,
+        run.liveEvents,
+        loginBannerPinnedSkills,
+      ),
+    [run.liveRunId, liveBlocks, run.liveEvents, toolCatalog, loginBannerPinnedSkills],
   )
   const pendingLoginConnector = pendingLogin.connectorId
   const showLoginBanner = pendingLogin.active
+  const loginBannerHitl = pendingLogin.source === 'hitl'
 
   // When a login wait appears, refresh the tool catalog so connector_id resolves
   // after the operator configures hosted login mid-conversation.
@@ -815,7 +827,9 @@ export function ChatPage() {
         <div className="chat-footer">
           {showLoginBanner && (
             <div className="chat-login-banner" data-testid="chat-login-banner" role="status">
-              <p className="chat-login-banner-text">{LOGIN_AT.pendingBanner}</p>
+              <p className="chat-login-banner-text">
+                {loginBannerHitl ? LOGIN_AT.pendingBanner : LOGIN_AT.pendingBannerSkill}
+              </p>
               <div className="chat-login-banner-actions">
                 {pendingLoginConnector ? (
                   <Button
@@ -827,7 +841,7 @@ export function ChatPage() {
                     {LOGIN_AT.pendingBannerAction}
                   </Button>
                 ) : null}
-                {run.liveRunId && (
+                {loginBannerHitl && run.liveRunId && (
                   <>
                     <Button
                       size="sm"

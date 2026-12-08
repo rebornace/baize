@@ -84,3 +84,29 @@ func TestMaybeCaptureLoginIsolatesWorkspaces(t *testing.T) {
 		t.Fatal("same workspace should see captured login")
 	}
 }
+
+func TestMaybeCaptureLoginLatestBecomesDefault(t *testing.T) {
+	ids := identity.NewMemoryStore()
+	cfg := identity.CaptureConfig{
+		ToolNameGlob:   "*login*",
+		HeaderTemplate: "Bearer {{token}}",
+		DefaultScheme:  "bearer",
+	}
+	admin := map[string]any{"_set_cookie": []string{"sessionid=admincookie; Path=/"}}
+	maybeCaptureLogin(captureCtx("c1", ""), ids, cfg, "anxuadmin_login_create", admin, false)
+	mobile := map[string]any{"data": map[string]any{"tokenValue": "satoken-abcdefghijklmnopqrstuvwxyz"}}
+	maybeCaptureLogin(captureCtx("c1", ""), ids, cfg, "mobile_login_create", mobile, false)
+	list := ids.List(identity.Scope("c1"))
+	if len(list) != 2 {
+		t.Fatalf("want 2 identities, got %d", len(list))
+	}
+	var mobileDefault bool
+	for _, id := range list {
+		if id.CredentialHeaders["Authorization"] != "" && id.IsDefault {
+			mobileDefault = true
+		}
+	}
+	if !mobileDefault {
+		t.Fatalf("latest login should become default: %+v", list)
+	}
+}

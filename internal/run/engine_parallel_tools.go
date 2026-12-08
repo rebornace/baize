@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 
 	"github.com/rebornace/baize/internal/identity"
@@ -13,6 +14,19 @@ import (
 	"github.com/rebornace/baize/internal/tool"
 	"golang.org/x/sync/errgroup"
 )
+
+// loginPauseToolName prefers probe_readonly's nested failing tool so HITL
+// resolves connector_id against the real business tool, not the probe wrapper.
+func loginPauseToolName(fallback string, content map[string]any) string {
+	if content != nil {
+		if pt, ok := content["probe_tool"].(string); ok {
+			if t := strings.TrimSpace(pt); t != "" {
+				return t
+			}
+		}
+	}
+	return fallback
+}
 
 const DefaultParallelToolLimit = 8
 
@@ -144,7 +158,7 @@ func (e *Engine) runToolCallsParallel(ctx context.Context, runID string, message
 		*messages = append(*messages, msg)
 		if tool.NeedsLoginPause(res.content) {
 			loginPaused = true
-			pauseTool = tc.Name
+			pauseTool = loginPauseToolName(tc.Name, res.content)
 		}
 	}
 	return loginPaused, pauseTool, nil
@@ -213,7 +227,7 @@ func (e *Engine) runToolCallsSerial(ctx context.Context, runID string, messages 
 		*messages = append(*messages, msg)
 		if tool.NeedsLoginPause(content) {
 			loginPaused = true
-			pauseTool = tc.Name
+			pauseTool = loginPauseToolName(tc.Name, content)
 		}
 	}
 	return loginPaused, pauseTool, nil

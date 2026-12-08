@@ -181,10 +181,15 @@ func (e *Engine) blockedByLogin(ctx context.Context, name string) bool {
 	if conv == "" {
 		return false
 	}
+	toolPath := ""
+	if info, ok := e.Tools.Get(name); ok {
+		toolPath = info.Path
+	}
 	res := authresolve.OpenAPISecurityResolver{}.Resolve(ctx, authresolve.ResolveInput{
 		Identities:      e.Identities.List(identity.KeyFrom(ctx)),
 		SecuritySchemes: e.Tools.SecuritySchemes(name),
 		ForceIdentityID: identity.ForceIdentityIDFrom(ctx),
+		ToolPath:        toolPath,
 	})
 	return !res.OK || len(res.Headers) == 0
 }

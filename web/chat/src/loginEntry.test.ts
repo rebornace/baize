@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
+  connectorIdFromLoginSkillID,
   findLoginRequiredConnector,
+  findLoginSkillConnector,
   findPendingLoginWait,
   isLoginRequiredContent,
   loginSkillID,
   normalizeConnectorID,
+  pinnedSkillsForLoginBanner,
   resolveChatLoginBanner,
   resolveConnectorId,
 } from './loginEntry'
@@ -138,7 +141,67 @@ describe('isLoginRequiredContent', () => {
     expect(resolveChatLoginBanner('run_1', blocks, catalog)).toEqual({
       active: true,
       connectorId: 'mall',
+      source: 'hitl',
     })
+  })
+
+  it('resolveChatLoginBanner shows skill soft banner from pinned login-* without HITL', () => {
+    expect(resolveChatLoginBanner(null, [], [], undefined, ['login-anxu'])).toEqual({
+      active: true,
+      connectorId: 'anxu',
+      source: 'skill',
+    })
+    expect(
+      resolveChatLoginBanner('run_live', [], [], undefined, ['login-anxu', 'other']),
+    ).toEqual({
+      active: true,
+      connectorId: 'anxu',
+      source: 'skill',
+    })
+  })
+
+  it('resolveChatLoginBanner prefers HITL over skill soft banner', () => {
+    const catalog = [{ name: 'get_pets', connector_id: 'mall' }]
+    expect(
+      resolveChatLoginBanner(
+        'run_1',
+        [{ kind: 'tool', name: 'get_pets', result: { code: 'login_required' } }],
+        catalog,
+        [{ type: 'hitl.waiting', data: { kind: 'login', connector_id: 'mall' } }],
+        ['login-anxu'],
+      ),
+    ).toEqual({
+      active: true,
+      connectorId: 'mall',
+      source: 'hitl',
+    })
+  })
+})
+
+describe('login skill pin helpers', () => {
+  it('connectorIdFromLoginSkillID / findLoginSkillConnector', () => {
+    expect(connectorIdFromLoginSkillID('login-anxu')).toBe('anxu')
+    expect(connectorIdFromLoginSkillID('login-')).toBeUndefined()
+    expect(connectorIdFromLoginSkillID('other')).toBeUndefined()
+    expect(findLoginSkillConnector(['foo', 'login-crm'])).toBe('crm')
+    expect(findLoginSkillConnector(['foo'])).toBeUndefined()
+  })
+
+  it('pinnedSkillsForLoginBanner prefers live run then latest login pin', () => {
+    const messages = [
+      { role: 'user', run_id: 'old', pinned_skills: ['login-old'] },
+      { role: 'assistant', run_id: 'old' },
+      { role: 'user', run_id: 'live', pinned_skills: ['login-anxu'] },
+      { role: 'assistant', run_id: 'live' },
+    ]
+    expect(pinnedSkillsForLoginBanner(messages, 'live')).toEqual(['login-anxu'])
+    expect(pinnedSkillsForLoginBanner(messages, null)).toEqual(['login-anxu'])
+    expect(
+      pinnedSkillsForLoginBanner(
+        [...messages, { role: 'user', run_id: 'next', pinned_skills: ['dig'] }],
+        null,
+      ),
+    ).toBeUndefined()
   })
 })
 

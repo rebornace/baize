@@ -22,15 +22,7 @@ func maybeCaptureLogin(ctx context.Context, ids identity.Store, cfg identity.Cap
 		return
 	}
 	key := identity.KeyFrom(ctx)
-	_, err := ids.Upsert(key, identity.Identity{
-		Label:             label,
-		Scheme:            cfg.DefaultScheme,
-		Subject:           sub,
-		CredentialHeaders: h,
-		Source:            identity.SourceLoginCapture,
-		ClaimsSummary:     claims,
-		IsDefault:         true,
-	})
+	_, err := ids.Upsert(key, identity.CaptureLoginIdentity(ids.List(key), cfg, toolName, h, label, sub, claims))
 	if content != nil {
 		content["session_captured"] = err == nil
 		if err != nil {

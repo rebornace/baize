@@ -10,6 +10,7 @@ import (
 	"github.com/rebornace/baize/internal/llm"
 	"github.com/rebornace/baize/internal/skill"
 	"github.com/rebornace/baize/internal/store"
+	"github.com/rebornace/baize/internal/tool"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -129,11 +130,33 @@ func (e *Engine) probeReadonly(ctx context.Context, args map[string]any) (map[st
 	_ = g.Wait()
 
 	results := make([]map[string]any, 0, len(out))
+	var loginPause map[string]any
+	var loginProbeTool string
 	for _, o := range out {
+		content := o.content
+		if content == nil {
+			content = map[string]any{}
+		}
+		if o.isError {
+			content = tool.NormalizeLoginRequired(content)
+		}
+		if loginPause == nil && tool.NeedsLoginPause(content) {
+			pause := tool.NormalizeLoginRequired(content)
+			if _, has := pause["connector_id"]; !has {
+				if info, ok := e.Tools.Get(o.name); ok {
+					if cid := strings.TrimSpace(info.ConnectorID); cid != "" {
+						pause["connector_id"] = cid
+					}
+				}
+			}
+			pause["probe_tool"] = o.name
+			loginPause = pause
+			loginProbeTool = o.name
+		}
 		results = append(results, map[string]any{
 			"name":     o.name,
-			"content":  identity.RedactSensitive(o.content),
-			"is_error": o.isError,
+			"content":  identity.RedactSensitive(content),
+			"is_error": o.isError || tool.NeedsLoginPause(content),
 		})
 	}
 
@@ -145,6 +168,16 @@ func (e *Engine) probeReadonly(ctx context.Context, args map[string]any) (map[st
 				"count": len(names),
 			},
 		})
+	}
+	// Nested auth failures must surface as top-level login_required so
+	// runToolCalls → awaitLoginDecision can pause (HITL). Wrapping them only
+	// under results[] leaves ok:true and the model asks for passwords in chat.
+	if loginPause != nil {
+		loginPause["results"] = results
+		if loginProbeTool != "" {
+			loginPause["probe_tool"] = loginProbeTool
+		}
+		return loginPause, true, nil
 	}
 	return map[string]any{"ok": true, "results": results}, false, nil
 }

@@ -1666,6 +1666,8 @@ export const zhPack = {
   browserOpened: '已打开浏览器登录页，完成登录后回到对话继续。',
   pendingBanner:
     '助手已暂停：当前步骤需要登录。可浏览器登录后点「继续」；「忽略当前步骤」仅跳过这次调用并改用其它接口/方式；「忽略此系统」会跳过整个业务系统；也可结束本轮。',
+  pendingBannerSkill:
+    '已激活登录技能。请优先点「浏览器登录」完成登录；勿在对话里发送账号密码。',
   pendingBannerAction: '浏览器登录',
   pendingContinue: '我已登录，继续',
   pendingSkipStep: '忽略当前步骤',

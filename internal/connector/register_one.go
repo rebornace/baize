@@ -122,82 +122,140 @@ func registerOne(ctx registerOneContext, t store.Tool) {
 // so behavior (overlay resolution, login gating, capture) is preserved.
 func openapiInvokerClosure(ctx registerOneContext, name string) tool.Invoker {
 	return func(c context.Context, args map[string]any) (map[string]any, bool, error) {
-		conv := identity.ConversationIDFrom(c)
-		var overlay map[string]string
+		return invokeOpenAPIWithIdentityFailover(c, ctx, name, args)
+	}
+}
+
+func invokeOpenAPIWithIdentityFailover(c context.Context, ctx registerOneContext, name string, args map[string]any) (map[string]any, bool, error) {
+	conv := identity.ConversationIDFrom(c)
+	defaultHeaders := map[string]string(nil)
+	if conv == "" {
+		defaultHeaders = ctx.headers
+		if ctx.authMode == "passthrough" {
+			if h := identity.PassthroughHeadersFrom(c); len(h) > 0 {
+				defaultHeaders = h
+			} else {
+				defaultHeaders = nil
+			}
+		}
+	} else {
+		defaultHeaders = ctx.headers
+		if ctx.authMode == "passthrough" {
+			if h := identity.PassthroughHeadersFrom(c); len(h) > 0 {
+				defaultHeaders = h
+			} else {
+				defaultHeaders = nil
+			}
+		}
+	}
+
+	var routeSecurity []string
+	var routePath string
+	if ctx.inv != nil {
+		for _, r := range ctx.inv.Tools {
+			if r.Name == name {
+				routeSecurity = r.Security
+				routePath = r.Path
+				break
+			}
+		}
+	}
+
+	type attempt struct {
+		overlay map[string]string
+		id      string
+	}
+	var attempts []attempt
+	if ctx.identities != nil {
+		key := identity.KeyFrom(c)
+		cands := authresolve.CandidateIdentities(authresolve.ResolveInput{
+			Identities:      ctx.identities.List(key),
+			SecuritySchemes: routeSecurity,
+			DefaultHeaders:  defaultHeaders,
+			ForceIdentityID: identity.ForceIdentityIDFrom(c),
+			ToolPath:        routePath,
+		})
+		for _, id := range cands {
+			if len(id.CredentialHeaders) == 0 {
+				continue
+			}
+			attempts = append(attempts, attempt{
+				overlay: cloneHeaderMap(id.CredentialHeaders),
+				id:      id.ID,
+			})
+		}
+	}
+	if len(attempts) == 0 {
 		if conv == "" {
-			overlay = ctx.headers
-			if ctx.authMode == "passthrough" {
-				if h := identity.PassthroughHeadersFrom(c); len(h) > 0 {
-					overlay = h
-				} else {
-					overlay = nil
-				}
-			}
+			attempts = append(attempts, attempt{overlay: cloneHeaderMap(defaultHeaders)})
+		} else if len(defaultHeaders) > 0 && identity.ForceIdentityIDFrom(c) == "" {
+			// Conversation with no captured identity: still allow static defaults.
+			attempts = append(attempts, attempt{overlay: cloneHeaderMap(defaultHeaders)})
 		}
-		var usedID string
-		resOK := false
-		if ctx.identities != nil && ctx.resolver != nil {
-			force := identity.ForceIdentityIDFrom(c)
-			// Static defaults are the connector-level fallback for every run,
-			// including conversation runs; a captured/hosted identity still wins
-			// because the resolver checks identities before defaults.
-			defaultHeaders := ctx.headers
-			if ctx.authMode == "passthrough" {
-				if h := identity.PassthroughHeadersFrom(c); len(h) > 0 {
-					defaultHeaders = h
-				} else {
-					defaultHeaders = nil
-				}
-			}
-			var routeSecurity []string
-			if ctx.inv != nil {
-				for _, r := range ctx.inv.Tools {
-					if r.Name == name {
-						routeSecurity = r.Security
-						break
-					}
-				}
-			}
-			in := authresolve.ResolveInput{
-				Identities:      ctx.identities.List(identity.KeyFrom(c)),
-				SecuritySchemes: routeSecurity,
-				DefaultHeaders:  defaultHeaders,
-				ForceIdentityID: force,
-			}
-			res := ctx.resolver.Resolve(c, in)
-			if res.OK {
-				overlay = res.Headers
-				usedID = res.IdentityID
-				resOK = true
-			} else if conv != "" {
-				overlay = nil
-			}
-		}
-		if conv != "" && ctx.reg.RequiresLogin(name) && (!resOK || len(overlay) == 0) {
-			return tool.LoginRequiredContent(), true, nil
-		}
-		var out openapi.InvokeResult
-		var err error
-		if ctx.callbackURL != "" {
-			eventURL := httpplugin.SignCallbackEventURL(
-				ctx.callbackSigner, ctx.callbackSecret, ctx.callbackPublicBase, ctx.callbackTTL, identity.RunIDFrom(c),
-			)
-			cbOut, cbErr := invokeEnterpriseCallback(ctx.callbackURL, eventURL, c, name, args, overlay)
-			out = cbOut
-			err = cbErr
-		} else {
-			out, err = ctx.inv.InvokeWithHeaders(c, name, args, overlay)
-		}
+	}
+
+	if conv != "" && ctx.reg.RequiresLogin(name) && len(attempts) == 0 {
+		return tool.LoginRequiredContent(), true, nil
+	}
+	if len(attempts) == 0 {
+		attempts = append(attempts, attempt{})
+	}
+
+	var lastContent map[string]any
+	var lastIsErr bool
+	for i, at := range attempts {
+		out, err := invokeOpenAPIOnce(c, ctx, name, args, at.overlay)
 		if err != nil {
 			return nil, true, err
 		}
-		if usedID != "" && ctx.identities != nil {
-			_ = ctx.identities.Touch(identity.KeyFrom(c), usedID)
-		}
 		content, isErr := remapAuthToolResult(c, ctx, out.Content, out.IsError)
+		lastContent, lastIsErr = content, isErr
+		if isErr && isAuthFailoverCandidate(content) && i+1 < len(attempts) {
+			continue
+		}
+		if at.id != "" && ctx.identities != nil && !isErr {
+			_ = ctx.identities.Touch(identity.KeyFrom(c), at.id)
+		}
 		maybeCaptureLogin(c, ctx.identities, ctx.capture, name, content, isErr)
+		if !isErr && i > 0 && content != nil {
+			content["identity_failover"] = true
+			content["identity_id"] = at.id
+		}
 		return content, isErr, nil
 	}
+	maybeCaptureLogin(c, ctx.identities, ctx.capture, name, lastContent, lastIsErr)
+	return lastContent, lastIsErr, nil
+}
+
+func invokeOpenAPIOnce(c context.Context, ctx registerOneContext, name string, args map[string]any, overlay map[string]string) (openapi.InvokeResult, error) {
+	if ctx.callbackURL != "" {
+		eventURL := httpplugin.SignCallbackEventURL(
+			ctx.callbackSigner, ctx.callbackSecret, ctx.callbackPublicBase, ctx.callbackTTL, identity.RunIDFrom(c),
+		)
+		return invokeEnterpriseCallback(ctx.callbackURL, eventURL, c, name, args, overlay)
+	}
+	if ctx.inv == nil {
+		return openapi.InvokeResult{}, fmt.Errorf("openapi invoker unavailable")
+	}
+	return ctx.inv.InvokeWithHeaders(c, name, args, overlay)
+}
+
+func isAuthFailoverCandidate(content map[string]any) bool {
+	if tool.IsLoginRequired(content) || tool.NeedsLoginPause(content) {
+		return true
+	}
+	return tool.LooksLikeAuthFailure(content)
+}
+
+func cloneHeaderMap(h map[string]string) map[string]string {
+	if len(h) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(h))
+	for k, v := range h {
+		out[k] = v
+	}
+	return out
 }
 
 // pluginInvokerClosure builds the conversation-aware invoker for a plugin row.
@@ -524,6 +582,7 @@ func RegisterOneFromConnector(st store.Store, reg *tool.Registry, ids identity.S
 		if err != nil {
 			return err
 		}
+		routes = openapi.ApplyHostedLoginFormBodies(routes, c.Auth.HostedLogin)
 		capture = CaptureDefaults(identity.CaptureConfig{
 			ToolNameGlob:   c.Auth.Capture.ToolNameGlob,
 			TokenJSONPaths: c.Auth.Capture.TokenJSONPaths,

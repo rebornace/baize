@@ -148,15 +148,8 @@ func RegisterWithOpts(st store.Store, reg *tool.Registry, opts RegisterOpts) (st
 			}
 			if conv != "" && !out.IsError && opts.Identities != nil && identity.MatchToolName(opts.Capture.ToolNameGlob, name) {
 				if h, label, sub, claims, ok := identity.ExtractCredential(opts.Capture, out.Content); ok {
-					_, _ = opts.Identities.Upsert(identity.KeyFrom(ctx), identity.Identity{
-						Label:             label,
-						Scheme:            opts.Capture.DefaultScheme,
-						Subject:           sub,
-						CredentialHeaders: h,
-						Source:            identity.SourceLoginCapture,
-						ClaimsSummary:     claims,
-						IsDefault:         true,
-					})
+					key := identity.KeyFrom(ctx)
+					_, _ = opts.Identities.Upsert(key, identity.CaptureLoginIdentity(opts.Identities.List(key), opts.Capture, name, h, label, sub, claims))
 				}
 			}
 			return out.Content, out.IsError, nil

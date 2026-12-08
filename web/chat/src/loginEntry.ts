@@ -86,6 +86,60 @@ export type PendingLoginWait = {
   connectorId?: string
   /** Workflow step waiting on login; workflow logins allow continue/abort only. */
   workflowStep?: string
+  /**
+   * hitl: engine paused on login (continue/skip/abort apply).
+   * skill: @login-* pinned / soft prompt — browser login only.
+   */
+  source?: 'hitl' | 'skill'
+}
+
+/** Inverse of loginSkillID: `login-anxu` → `anxu`. */
+export function connectorIdFromLoginSkillID(skillId: string): string | undefined {
+  const id = skillId.trim()
+  if (!id.startsWith('login-')) return undefined
+  const rest = id.slice('login-'.length)
+  return rest || undefined
+}
+
+/** First connector id implied by a pinned `login-<connector>` skill. */
+export function findLoginSkillConnector(
+  pinnedSkills: ReadonlyArray<string> | undefined | null,
+): string | undefined {
+  if (!pinnedSkills?.length) return undefined
+  for (const s of pinnedSkills) {
+    const id = connectorIdFromLoginSkillID(s)
+    if (id) return id
+  }
+  return undefined
+}
+
+/**
+ * Skills that should drive the footer login banner: prefer the live run's
+ * user message; else the latest user message that pins a login-* skill.
+ */
+export function pinnedSkillsForLoginBanner(
+  messages: ReadonlyArray<{
+    role?: string
+    run_id?: string
+    pinned_skills?: string[]
+  }>,
+  liveRunId: string | null | undefined,
+): string[] | undefined {
+  if (liveRunId) {
+    for (let i = messages.length - 1; i >= 0; i--) {
+      const m = messages[i]
+      if (m.role === 'user' && m.run_id === liveRunId && m.pinned_skills?.length) {
+        return m.pinned_skills
+      }
+    }
+  }
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i]
+    if (m.role !== 'user') continue
+    if (!m.pinned_skills?.length) return undefined
+    return findLoginSkillConnector(m.pinned_skills) ? m.pinned_skills : undefined
+  }
+  return undefined
 }
 
 function isLoginHitlResumed(data: Record<string, unknown> | undefined): boolean {
@@ -145,17 +199,27 @@ export function findPendingLoginWait(
 }
 
 /**
- * Chat footer login banner: only while a live run is attached.
- * Scanning finished history would re-show the banner after the run ends,
- * because folded tool.result still says login_required and history has no
- * hitl.resumed events. Waiting runs are restored via liveRunId.
+ * Chat footer login banner:
+ * 1) live HITL / login_required wait (continue/skip apply)
+ * 2) else proactive when a login-* skill is pinned (browser login only)
+ *
+ * History login_required without a live wait must NOT reopen HITL controls;
+ * skill soft banner is separate and keyed off pinned_skills.
  */
 export function resolveChatLoginBanner(
   liveRunId: string | null | undefined,
   liveBlocks: ReadonlyArray<{ kind: string; name?: string; result?: unknown }>,
   catalog: ToolCatalog,
   liveEvents?: ReadonlyArray<{ type: string; data?: Record<string, unknown> }>,
+  pinnedSkills?: ReadonlyArray<string> | null,
 ): PendingLoginWait {
-  if (!liveRunId) return { active: false }
-  return findPendingLoginWait(liveBlocks, catalog, liveEvents)
+  if (liveRunId) {
+    const wait = findPendingLoginWait(liveBlocks, catalog, liveEvents)
+    if (wait.active) return { ...wait, source: 'hitl' }
+  }
+  const fromSkill = findLoginSkillConnector(pinnedSkills)
+  if (fromSkill) {
+    return { active: true, connectorId: fromSkill, source: 'skill' }
+  }
+  return { active: false }
 }

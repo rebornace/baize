@@ -36,6 +36,8 @@ func TestOpenAPISecurityResolverOrder(t *testing.T) {
 
 func TestOpenAPISecurityResolverDefaultHeadersFallback(t *testing.T) {
 	r := authresolve.OpenAPISecurityResolver{}
+	// Scheme name mismatch still keeps the capture as a candidate (cookie /
+	// session tools often label schemes differently than the OpenAPI doc).
 	ids := []identity.Identity{
 		{ID: "b", Source: identity.SourceLoginCapture, Scheme: "other", CredentialHeaders: map[string]string{"Authorization": "Bearer B"}},
 	}
@@ -44,8 +46,16 @@ func TestOpenAPISecurityResolverDefaultHeadersFallback(t *testing.T) {
 		SecuritySchemes: []string{"bearer"},
 		DefaultHeaders:  map[string]string{"Authorization": "Bearer ENV"},
 	})
-	if !res.OK || res.Headers["Authorization"] != "Bearer ENV" || res.IdentityID != "" {
+	if !res.OK || res.IdentityID != "b" || res.Headers["Authorization"] != "Bearer B" {
 		t.Fatalf("%+v", res)
+	}
+	// No captures → DefaultHeaders.
+	res2 := r.Resolve(context.Background(), authresolve.ResolveInput{
+		SecuritySchemes: []string{"bearer"},
+		DefaultHeaders:  map[string]string{"Authorization": "Bearer ENV"},
+	})
+	if !res2.OK || res2.Headers["Authorization"] != "Bearer ENV" || res2.IdentityID != "" {
+		t.Fatalf("%+v", res2)
 	}
 }
 
@@ -134,5 +144,54 @@ func TestOpenAPISecurityResolverUniqueNonEnv(t *testing.T) {
 	})
 	if res.IdentityID != "only" || res.Headers["Authorization"] != "Bearer ONLY" {
 		t.Fatalf("%+v", res)
+	}
+}
+
+func TestOpenAPISecurityResolverPrefersCookieForAdminPath(t *testing.T) {
+	r := authresolve.OpenAPISecurityResolver{}
+	ids := []identity.Identity{
+		{
+			ID: "mobile", Source: identity.SourceLoginCapture, Scheme: "bearer", IsDefault: true,
+			CredentialHeaders: map[string]string{"Authorization": "Bearer MOBILE"},
+		},
+		{
+			ID: "admin", Source: identity.SourceLoginCapture, Scheme: "cookie",
+			CredentialHeaders: map[string]string{"Cookie": "sessionid=admin"},
+		},
+	}
+	res := r.Resolve(context.Background(), authresolve.ResolveInput{
+		Identities: ids,
+		ToolPath:   "/anxuadmin/questionnaire/{var}/investigation",
+	})
+	if res.IdentityID != "admin" || res.Headers["Cookie"] != "sessionid=admin" {
+		t.Fatalf("admin path should prefer cookie identity, got %+v", res)
+	}
+	res2 := r.Resolve(context.Background(), authresolve.ResolveInput{
+		Identities: ids,
+		ToolPath:   "/GetQuestionnaireList/",
+	})
+	if res2.IdentityID != "mobile" {
+		t.Fatalf("non-admin path should keep bearer default, got %+v", res2)
+	}
+}
+
+func TestCandidateIdentitiesFailoverOrderWeakThenStrong(t *testing.T) {
+	ids := []identity.Identity{
+		{
+			ID: "weak", Source: identity.SourceLoginCapture, Scheme: "cookie", Subject: "cookie:weak", IsDefault: true,
+			CredentialHeaders: map[string]string{"Cookie": "sessionid=weak"},
+		},
+		{
+			ID: "strong", Source: identity.SourceLoginCapture, Scheme: "cookie", Subject: "cookie:strong",
+			CredentialHeaders: map[string]string{"Cookie": "sessionid=strong"},
+			LastUsedAt:        time.Now(),
+		},
+	}
+	cands := authresolve.CandidateIdentities(authresolve.ResolveInput{
+		Identities: ids,
+		ToolPath:   "/anxuadmin/questionnaire/{team}/investigation/add",
+	})
+	if len(cands) != 2 || cands[0].ID != "strong" || cands[1].ID != "weak" {
+		t.Fatalf("want strong then weak for admin cookie class, got %+v", cands)
 	}
 }

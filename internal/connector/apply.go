@@ -154,6 +154,7 @@ func Apply(in ApplyInput) (store.Connector, []tool.Info, CatalogDiff, error) {
 		if len(routes) == 0 {
 			return store.Connector{}, nil, CatalogDiff{}, fmt.Errorf("%w: no usable operations", openapi.ErrInvalidSpec)
 		}
+		routes = openapi.ApplyHostedLoginFormBodies(routes, in.Auth.HostedLogin)
 		for _, r := range routes {
 			export := ""
 			if mcpexport.SuggestForceDenyExport(r.Method, r.Path) {

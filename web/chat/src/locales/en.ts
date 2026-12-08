@@ -1707,6 +1707,8 @@ export const enPack = {
     browserOpened: 'Opened the browser sign-in page. Finish login there, then return to the chat.',
     pendingBanner:
       'The assistant paused: this step needs sign-in. Sign in then Continue; Skip this step only skips this call and tries another approach; Skip this system hides the whole connector; or End this turn.',
+    pendingBannerSkill:
+      'A login skill is active. Prefer Browser sign-in; do not send account passwords in chat.',
     pendingBannerAction: 'Browser sign-in',
     pendingContinue: 'Signed in — continue',
     pendingSkipStep: 'Skip this step',

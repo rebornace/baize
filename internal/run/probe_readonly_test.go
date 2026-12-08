@@ -104,3 +104,45 @@ func TestProbeReadonlyRejectsActivate(t *testing.T) {
 		t.Fatalf("out=%v isErr=%v err=%v", out, isErr, err)
 	}
 }
+
+func TestProbeReadonlyBubblesLoginRequired(t *testing.T) {
+	reg := tool.NewRegistry()
+	reg.RegisterMeta(tool.Meta{
+		Spec: llm.ToolSpec{Name: "GetUserData"}, ConnectorID: "anxu",
+	}, func(context.Context, map[string]any) (map[string]any, bool, error) {
+		return map[string]any{"http_status": 403, "message": "login_required"}, true, nil
+	}, false)
+	reg.RegisterSpec(llm.ToolSpec{Name: "ok_read"}, func(context.Context, map[string]any) (map[string]any, bool, error) {
+		return map[string]any{"v": 1}, false, nil
+	})
+	st := store.NewMemory()
+	st.UpsertAgent(store.Agent{ID: "a"})
+	r, err := st.CreateRun(store.CreateRunInput{AgentID: "a", Input: "q"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := &Engine{Store: st, Tools: reg, ParallelToolLimit: 8}
+	eng.beginRunSkills(r.ID, nil, "sys")
+	ctx := identity.WithRunID(context.Background(), r.ID)
+	out, isErr, err := eng.probeReadonly(ctx, map[string]any{
+		"calls": []any{
+			map[string]any{"name": "ok_read"},
+			map[string]any{"name": "GetUserData"},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isErr {
+		t.Fatalf("want isErr for nested auth failure, out=%v", out)
+	}
+	if !tool.NeedsLoginPause(out) {
+		t.Fatalf("want NeedsLoginPause, out=%v", out)
+	}
+	if out["connector_id"] != "anxu" {
+		t.Fatalf("connector_id=%v", out["connector_id"])
+	}
+	if out["probe_tool"] != "GetUserData" {
+		t.Fatalf("probe_tool=%v", out["probe_tool"])
+	}
+}

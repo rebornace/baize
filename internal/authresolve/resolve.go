@@ -15,6 +15,10 @@ type ResolveInput struct {
 	SecuritySchemes []string
 	DefaultHeaders  map[string]string
 	ForceIdentityID string
+	// ToolPath is the OpenAPI/HTTP path for the tool about to run (e.g. /anxuadmin/...).
+	// When it looks like an admin/session path, cookie identities are preferred over
+	// bearer tokens so a later mobile login does not steal admin API calls.
+	ToolPath string
 }
 
 type Result struct {
