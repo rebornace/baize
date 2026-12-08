@@ -4,13 +4,7 @@
 
 给贡献者在本机复现热点路径耗时用。使用当前机器的 Go（`go version`）；结果因硬件与负载而异。
 
-```powershell
-.\scripts\perf-probes.ps1
-```
-
-或单独：
-
-```powershell
+```bash
 go test ./internal/api/ -bench=BenchmarkPerfStreamReplay -benchtime=50x -count=3
 go test ./internal/store/ -bench=BenchmarkPerfListMessages -benchtime=50x -count=3
 go test ./internal/blob/memory/ ./internal/blob/file/ -bench=BenchmarkPerfBlobPutGet -benchtime=50x -count=3

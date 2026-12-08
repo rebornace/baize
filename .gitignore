@@ -37,6 +37,19 @@ vendor/
 docs/superpowers/
 docs/decisions/
 
+# 评测 / 探针 / 对内辅助（产品能力不依赖；本机可留）
+scripts/cx2-fact-retention/
+scripts/evidence-eval/
+scripts/ev-pres/
+scripts/memory-dedupe-eval/
+scripts/tool-routing-eval/
+scripts/ext-sor-busabase/
+scripts/perf-probes.ps1
+scripts/pitr-drill.ps1
+scripts/pitr-drill-scheduled.ps1
+scripts/export-public.ps1
+scripts/sync-public.ps1
+
 .worktrees/
 
 # 头脑风暴视觉伴侣会话

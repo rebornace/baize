@@ -80,7 +80,7 @@ Sending every ability every turn is slow and expensive. With Smart speed-up on, 
 
 ### Benchmark
 
-37 real read-only requests across 3 backends (390 abilities), measuring main-model first-turn input size; 5 rounds, 185 requests. Scripts: [`scripts/tool-routing-eval`](scripts/tool-routing-eval/README.md).
+37 real read-only requests across 3 backends (390 abilities), measuring main-model first-turn input size; 5 rounds, 185 requests.
 
 | Cap on abilities sent | Success | Avg. abilities sent | Avg. first-turn input | vs. cap 32 |
 |---|---|---|---|---|
@@ -90,7 +90,7 @@ Sending every ability every turn is slow and expensive. With Smart speed-up on, 
 | 12 | 37/37 | 27.1 | 3,033 | −36% |
 | 8 | 35/37 | 23.6 | 2,600 | −45% |
 
-All 390 abilities in the first turn measured about 85k input tokens; at cap 16, about 1.4k–3.8k. Success over 185 requests was about 99.5% (184/185). On the same machine, judging with a small local model was about 1.5× faster end-to-end than judging with another large model. Field notes: developer docs and the script folder.
+All 390 abilities in the first turn measured about 85k input tokens; at cap 16, about 1.4k–3.8k. Success over 185 requests was about 99.5% (184/185). On the same machine, judging with a small local model was about 1.5× faster end-to-end than judging with another large model.
 
 ---
 

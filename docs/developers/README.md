@@ -18,7 +18,6 @@
 | 会话检索 / 导出 | 侧边栏搜索 / 导出 | ACL 搜索筛选；Markdown / JSON / HTML |
 | 跨会话待审批 | 侧边栏「待处理」；桌面通知 | `GET /v0/hitl/pending`、面板内审批 |
 | 机上工具面 | Android / iOS 空壳 | `mobileagent`；只读 / 写操作 / methods / form / multipart |
-| 保全评测 | `scripts/ev-pres`、CI `evals` | Pass/成本/新过新挂；跨域 hold-out |
 | 上下文卸出 | 超大工具结果 / 粘贴 → 工作区路径 | 会话 `offload/`、`read_file` |
 | 评测语料 | 设置 → 评测语料（Admin） | EvalCase、evidence 重打分、通用状态接口（`records`） |
 | 运维可观测 | 设置 → 运行指标；运行参数 → 观测 | `GET /metrics`、OTLP、slog 热更新 |

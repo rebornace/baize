@@ -4,13 +4,7 @@
 
 For contributors reproducing hot-path timings on their machine. Use your local Go (`go version`); results vary with hardware and load.
 
-```powershell
-.\scripts\perf-probes.ps1
-```
-
-Or individually:
-
-```powershell
+```bash
 go test ./internal/api/ -bench=BenchmarkPerfStreamReplay -benchtime=50x -count=3
 go test ./internal/store/ -bench=BenchmarkPerfListMessages -benchtime=50x -count=3
 go test ./internal/blob/memory/ ./internal/blob/file/ -bench=BenchmarkPerfBlobPutGet -benchtime=50x -count=3

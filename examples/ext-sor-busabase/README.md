@@ -2,7 +2,7 @@
 
 > **定位：** Busabase 是「完整课外接」的**实行示例**，不是白泽产品绑定。产品入口只用既有 **设置 → 业务系统（OpenAPI）** / MCP；本目录提供可复现的 GET-only spec、连接器 YAML 与只读 Skill。
 
-验证切片：用白泽既有 OpenAPI 或 MCP 连接器路径，只读查询 Busabase 类团队沉淀。规格与探测见 [`docs/superpowers/specs/2026-10-21-ext-sor-busabase-design.md`](../../docs/superpowers/specs/2026-10-21-ext-sor-busabase-design.md)、[`docs/superpowers/notes/2026-10-21-ext-sor-busabase-probe.md`](../../docs/superpowers/notes/2026-10-21-ext-sor-busabase-probe.md)。纠偏说明：[`docs/superpowers/specs/2026-10-22-ext-sor-busabase-ui-design.md`](../../docs/superpowers/specs/2026-10-22-ext-sor-busabase-ui-design.md)。
+用白泽既有 OpenAPI 或 MCP 连接器路径，只读查询 Busabase 类团队沉淀。
 
 <p><strong style="color:red">只读：禁止通过 Agent 创建、更新或删除 Busabase 记录；写入请在 Busabase UI 由人完成。</strong></p>
 
@@ -22,7 +22,7 @@
 | [`openapi.readonly.json`](openapi.readonly.json) | **入库真相源**：从 Busabase 公开 OpenAPI 裁剪的仅 GET 面 |
 | [`openapi.readonly.example.yaml`](openapi.readonly.example.yaml) | **已弃用**：原 `/tables/...` 占位 stub |
 
-**再生成**见 [`scripts/ext-sor-busabase/README.md`](../../scripts/ext-sor-busabase/README.md)。自托管或 Cloud 亦可 `GET …/api/v1/openapi.json` 后走同一脚本。
+需要更新 GET-only 面时，从实例 `GET …/api/v1/openapi.json` 自行裁剪后覆盖本目录真相源即可。
 
 可将实例完整 spec 放到 [`examples/local/`](../local/README.md)（gitignore），再在连接器里改 `spec:`。示例中的 `YOUR-BUSABASE-HOST`、`${BUSABASE_TOKEN}` 为占位，勿提交真实密钥。
 

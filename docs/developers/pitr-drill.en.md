@@ -89,29 +89,7 @@
 
 - Without WAL archiving you can only restore the base backup; true PITR is impossible.
 - This flow does not switch production traffic; production recovery still needs approval and a rollback plan.
-- Container deployments need the backup/WAL directories mounted into a scratch container; the steps are equivalent. `scripts/pitr-drill.ps1` automates this for Docker.
+- Container deployments need the backup/WAL directories mounted into a scratch container; the steps are equivalent.
 - A drill record must include real command output, not just “passed”.
 
-## 6. Docker drill
-
-`scripts/pitr-drill.ps1` runs the full flow in isolated containers: base backup → WAL archiving → recovery to a target time → verification. It only creates `baize-pitr-*` containers and volumes, cleans them up by default, and never touches an existing instance.
-
-```powershell
-.\scripts\pitr-drill.ps1 -Docker "<path-to-docker.exe>"
-```
-
-`-Docker` can be omitted when Docker is on PATH. Optional flags: `-SourcePort` (default 15433), `-RestorePort` (default 15434), `-Keep` (leave the containers running). A real drill was executed on 2026-11-25; the record is kept in the private note `eval-artifacts/pitr-drill-20261125/report.md`: RTO 16.1s, and writes after the target time were correctly excluded.
-
-## 7. Scheduled drills
-
-`scripts/pitr-drill-scheduled.ps1` runs the isolated drill above and writes a timestamped report; it can also register a daily Windows Scheduled Task:
-
-```powershell
-# Run one drill now; the report goes to the default private note directory
-.\scripts\pitr-drill-scheduled.ps1
-
-# Also register a daily 03:00 drill (requires administrator rights)
-.\scripts\pitr-drill-scheduled.ps1 -RegisterTask -DailyAt 03:00
-```
-
-The report includes status, duration, exit code and the full output; the script exits non-zero on failure so external monitoring can catch it. The scheduled task only runs the drill; it never switches production traffic.
+You can run the same drill by hand in an isolated Docker instance using the steps above; automation scripts are not shipped in the public tree.
