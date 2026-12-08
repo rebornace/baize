@@ -150,14 +150,6 @@ func numericClaim(v any) (float64, bool) {
 	}
 }
 
-func pickFromCandidates(ids []identity.Identity, preferCookie bool) (identity.Identity, bool) {
-	ordered := orderCandidates(preferCredentialClass(ids, preferCookie))
-	if len(ordered) == 0 {
-		return identity.Identity{}, false
-	}
-	return ordered[0], true
-}
-
 // orderCandidates prefers recently successful (LastUsed) identities, then the
 // workspace default, then remaining non-env rows. This lets a privileged login
 // used on a prior admin call win the next admin call even if a weaker account
