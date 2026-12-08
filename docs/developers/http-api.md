@@ -107,8 +107,8 @@ Inbox 创建的会话归机器身份 `local-dev`，与 UI 会话隔离；带 `co
 | `GET /v0/conversations?workspace_id=` | 只列出该工作区的会话 |
 | `POST /v0/runs` 体字段 `workspace_id` | 新对话落入该工作区（不移动已有会话） |
 
-Web 捕获的登录身份按工作区键共享（设置 → 账号）。渠道与 MCP 导出身份（设置 → 对外提供能力）仍用各自隔离键。托管登录页写入的目标由 session 决定：对话作用域进工作区账号池；MCP 作用域进对应导出身份 / `identity_slots`。
+Web 捕获的登录身份按工作区键共享（设置 → 账号）。同工作区可并存多个捕获账号；OpenAPI 工具按路径凭证类、`LastUsed`、默认身份排序候选，鉴权失败时自动换号重试（见 [架构 · 内建 OpenAPI Connector](./architecture.md)）。渠道与 MCP 导出身份（设置 → 对外提供能力）仍用各自隔离键。托管登录页写入的目标由 session 决定：对话作用域进工作区账号池；MCP 作用域进对应导出身份 / `identity_slots`。
 
-鉴权失败时 MCP 导出优先返回 URL elicitation；客户端不支持时，工具错误中立即包含 `hosted_login_url`（依赖可达的 `runtime.public_base_url`）。
+鉴权失败时 MCP 导出优先返回 URL elicitation；客户端不支持时，工具错误中立即包含 `hosted_login_url`（依赖可达的 `runtime.public_base_url`）。Chat 侧 `login_required` / 探针嵌套鉴权失败会向上冒泡为等待登录，避免只读探针把 403 吞成「探测成功」。
 
 集成时优先读代码注册表与现有集成测试，而不是假定未列出的路径存在。

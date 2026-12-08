@@ -64,7 +64,7 @@ Optional `requires_tools` / `requires_input` enable startup guards: a skill with
 
 Sample default connector: `id`, `type` (default `openapi`), `spec`, `base_url`, `execution_callback_url`, `require_approval` / `require_approval_mutating`, `require_login`, plus `auth` (`mode`, `static` / `passthrough` / `vault_ref` / `capture`).
 
-OpenAPI import supports path and query parameters; request bodies may be `application/json` or `application/x-www-form-urlencoded` (backends such as Django/DRF that read `request.POST`). `auth.static.headers` also acts as the fallback credential for conversation-bound calls; a captured or hosted-login identity still wins.
+OpenAPI import supports path and query parameters; request bodies may be `application/json` or `application/x-www-form-urlencoded` (backends such as Django/DRF that read `request.POST`). Hosted login forms may pick a form body by path. `auth.static.headers` remains a fallback for conversation-bound calls; when captures exist, candidates (including auth-failure failover) win first, and default headers apply only with no capture.
 
 Optional **`tls`** (outbound mTLS, local file paths):
 
@@ -179,7 +179,7 @@ Outbound events: `url`, `headers` (same global URL, retry, and dead-letter outbo
 |-----------|---------|-----|
 | `auth.mode: passthrough` | That Chat Run forwards whitelisted request headers (often `Authorization`) to downstream HTTP | End-user IdP on-behalf-of / token exchange |
 | Export identity / `identity_slots` | Downstream **business account** credentials bound to an MCP export Key (Headers); permission boundary = what that account can do | Full OIDC OBO, replaying the end-user IdP token, or server-enforced peer mTLS (connector outbound client certs: see `connector.tls`) |
-| Settings → Accounts (workspace) | Captured Chat logins, isolated per product workspace | The MCP export identity pool |
+| Settings → Accounts (workspace) | Captured Chat logins, isolated per product workspace; multiple accounts may coexist with per-tool failover | The MCP export identity pool |
 
 Per-tenant cgroup / egress sandboxing is **out of scope** for this version (sandboxing belongs to the orchestrator).
 

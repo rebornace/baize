@@ -107,8 +107,8 @@ When editing an existing profile you can omit `api_key` and pass `profile_id`; t
 | `GET /v0/conversations?workspace_id=` | List conversations in that workspace |
 | `POST /v0/runs` field `workspace_id` | New chats land in that workspace (existing chats are not moved) |
 
-Captured Web logins are shared per workspace (Settings → Accounts). Channel and MCP-export identities (Settings → Expose capabilities) keep their own isolation keys. The hosted login page writes to the session target: conversation scope → workspace account pool; MCP scope → the matching export identity / `identity_slots`.
+Captured Web logins are shared per workspace (Settings → Accounts). A workspace may hold several captures; OpenAPI tools order candidates by credential class for the path, `LastUsed`, then default, and retry the next identity on auth failure (see [Architecture · Built-in OpenAPI connector](./architecture.en.md)). Channel and MCP-export identities (Settings → Expose capabilities) keep their own isolation keys. The hosted login page writes to the session target: conversation scope → workspace account pool; MCP scope → the matching export identity / `identity_slots`.
 
-On auth failure, MCP export prefers URL elicitation; without elicitation support, the tool error immediately includes `hosted_login_url` (requires a reachable `runtime.public_base_url`).
+On auth failure, MCP export prefers URL elicitation; without elicitation support, the tool error immediately includes `hosted_login_url` (requires a reachable `runtime.public_base_url`). On Chat, `login_required` / nested probe auth failures bubble up into a login wait so a read-only probe does not swallow a 403 as “probe ok”.
 
 Prefer the code registry and existing integration tests over assuming unlisted paths exist.

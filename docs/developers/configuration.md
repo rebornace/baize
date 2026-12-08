@@ -64,7 +64,7 @@ HTTP 监听地址，默认 `127.0.0.1:8080`。非回环地址（或配置了公�
 
 样板默认连接器：`id`、`type`（默认 `openapi`）、`spec`、`base_url`、`execution_callback_url`、`require_approval` / `require_approval_mutating`、`require_login`，以及 `auth`（`mode`、`static` / `passthrough` / `vault_ref` / `capture`）。
 
-OpenAPI 导入支持 path / query 参数；请求体支持 `application/json` 与 `application/x-www-form-urlencoded`（Django/DRF 等读 `request.POST` 的后端）。`auth.static.headers` 在对话内调用中同样作为兜底凭证，捕获/托管登录得到的身份优先。
+OpenAPI 导入支持 path / query 参数；请求体支持 `application/json` 与 `application/x-www-form-urlencoded`（Django/DRF 等读 `request.POST` 的后端）。托管登录表单可按路径自动选用 form body。`auth.static.headers` 在对话内调用中同样作为兜底凭证；存在捕获身份时优先走候选列表（含鉴权失败换号），无捕获时才用默认头。
 
 可选 **`tls`**（出站 mTLS，本机文件路径）：
 
@@ -179,7 +179,7 @@ Gate 全空为开发态（无多运营隔离）。不是下游业务 IAM。
 |------|------|------|
 | `auth.mode: passthrough` | 该次 Chat Run 把白名单请求头（常为 `Authorization`）带给下游 HTTP | 终端用户 IdP 的 on-behalf-of / 委托令牌交换 |
 | 导出身份 / `identity_slots` | MCP 导出 Key 绑定的**下游业务账号**凭证（Headers）；权限边界=该业务账号能做什么 | 完整 OIDC OBO、按终端用户重放 IdP token、服务端强制对方 mTLS（连接器出站客户端证书见 `connector.tls`） |
-| 设置 → 账号（工作区） | Chat 捕获的业务登录，按产品工作区隔离 | MCP 导出身份池 |
+| 设置 → 账号（工作区） | Chat 捕获的业务登录，按产品工作区隔离；可并存多账号并由工具调用自动换号 | MCP 导出身份池 |
 
 Per-tenant cgroup / egress 沙箱 **不在**本版本范围（沙箱交给编排）。
 

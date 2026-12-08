@@ -67,9 +67,10 @@ Connector `execution_callback_url`: Runtime POSTs tool name, arguments, `run_id`
 ### Built-in OpenAPI connector
 
 1. Import OpenAPI 3.x → each operation → one Tool (name prefers `operationId`).
-2. Credential priority (summary): forced `identity_id` → unexpired conversation Identity → connector default headers **only when** there is no `conversation_id` → empty. With a conversation, `require_login` tools without credentials do not call downstream HTTP. Full secrets never appear in events / GET run.
-3. **Hosted login page** (`/v0/auth/hosted/...`): renders forms / OAuth from connector `hosted_login.methods`; submit invokes the login tool and capture. Target may be an MCP-export identity slot or the Chat workspace account pool (`conversation_id` + `workspace_id`). Credentials never go through the LLM. Configure methods and the public base URL under Settings → External login.
-4. Logic the spec cannot cover → sidecar or execution callback.
+2. Credential priority (summary): forced `identity_id` → **candidate identity list** (below) → connector default headers **only when** there is no `conversation_id` → empty. With a conversation, `require_login` tools without credentials do not call downstream HTTP. Full secrets never appear in events / GET run.
+3. **Multi-account candidates and failover:** a conversation / workspace may keep several captured identities (e.g. a weak login first, then a privileged one). OpenAPI tool calls order via `CandidateIdentities`: path preference for session Cookie-class creds (e.g. `/admin`, `/anxuadmin`) → recently successful `LastUsed` → default identity → other unexpired captures. On 401/403 / `login_required`, the runtime **retries with the next candidate** (successful results may include `identity_failover`); different tools in one session may land on different accounts. Scheme-name mismatches still keep captures as candidates (do not fall straight back to ENV default headers).
+4. **Hosted login page** (`/v0/auth/hosted/...`): renders forms / OAuth from connector `hosted_login.methods`; submit invokes the login tool and capture. Hosted forms may rewrite the body to `application/x-www-form-urlencoded` for backends that read `request.POST` (Django/DRF). Target may be an MCP-export identity slot or the Chat workspace account pool (`conversation_id` + `workspace_id`). Credentials never go through the LLM. Configure methods and the public base URL under Settings → External login.
+5. Logic the spec cannot cover → sidecar or execution callback.
 
 Protocol major version is in the path and `v0` header; unknown major → `400 protocol_unsupported`.
 

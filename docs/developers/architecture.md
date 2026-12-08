@@ -67,9 +67,10 @@ Connector 的 `execution_callback_url`：Runtime POST 工具名、参数、`run_
 ### 内建 OpenAPI Connector
 
 1. 导入 OpenAPI 3.x → 每 operation → 一个 Tool（名优先 `operationId`）。
-2. 凭证优先级（摘要）：强制 `identity_id` → 会话内未过期 Identity → **仅无** `conversation_id` 时用 Connector 默认头 → 空头。有会话且工具 `require_login` 又无凭证时不发下游 HTTP。完整凭证不出现在 events / GET run。
-3. **托管登录页**（`/v0/auth/hosted/...`）：按连接器 `hosted_login.methods` 渲染表单 / OAuth；提交后 invoke 登录工具并 capture。目标可为 MCP 导出身份槽或 Chat 工作区账号池（`conversation_id` + `workspace_id`）。凭证路径不经 LLM。在设置「对外登录」配置多种方式与公开基址。
-4. 覆盖不了的遗留逻辑 → 侧车或执行回调。
+2. 凭证优先级（摘要）：强制 `identity_id` → **候选身份列表**（见下）→ **仅无** `conversation_id` 时用 Connector 默认头 → 空头。有会话且工具 `require_login` 又无凭证时不发下游 HTTP。完整凭证不出现在 events / GET run。
+3. **多账号候选与换号**：同会话 / 工作区可同时保留多个捕获身份（例如先登弱账号、再登高权限）。OpenAPI 工具调用按 `CandidateIdentities` 排序：路径偏好会话 Cookie 类（如 `/admin`、`/anxuadmin`）→ 最近成功 `LastUsed` → 默认身份 → 其余未过期捕获。当前身份遇 401/403 / `login_required` 时**自动换下一候选重试**（成功结果可带 `identity_failover`）；不同工具可落到不同账号。方案名不一致时仍保留捕获身份为候选（不全盘退回 ENV 默认头）。
+4. **托管登录页**（`/v0/auth/hosted/...`）：按连接器 `hosted_login.methods` 渲染表单 / OAuth；提交后 invoke 登录工具并 capture。托管表单可按路径改写为 `application/x-www-form-urlencoded`（Django/DRF 等读 `request.POST` 的后端）。目标可为 MCP 导出身份槽或 Chat 工作区账号池（`conversation_id` + `workspace_id`）。凭证路径不经 LLM。在设置「对外登录」配置多种方式与公开基址。
+5. 覆盖不了的遗留逻辑 → 侧车或执行回调。
 
 协议主版本在路径与头中的 `v0`；未知主版本 → `400 protocol_unsupported`。
 
