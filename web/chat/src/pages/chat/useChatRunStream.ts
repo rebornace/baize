@@ -12,6 +12,7 @@ import {
   isTerminal,
   listEvents,
   listMessages,
+  listPendingApprovals,
   openRunStream,
   type ChatMessage,
   type Event,
@@ -84,6 +85,7 @@ export function useChatRunStream({
   liveRunIdRef.current = liveRunId
   const liveEventsRef = useRef<Event[]>([])
   const flushRafRef = useRef<number | null>(null)
+  const startPollRef = useRef<(runId: string, forConversationId: string) => void>(() => {})
 
   const cancelScheduledFlush = useCallback(() => {
     if (flushRafRef.current !== null) {
@@ -134,10 +136,27 @@ export function useChatRunStream({
 
   const finishLiveRun = useCallback(
     async (id: string) => {
-      stopStream()
-      stopPoll()
       const runId = liveRunIdRef.current
       const events = liveEventsRef.current
+      // Never tear down a still-waiting login/approval fold: that drops the
+      // footer「浏览器登录」banner and can poison restore with local_asst rows.
+      if (runId) {
+        try {
+          const run = await getRun(runId)
+          if (conversationIdRef.current !== id) return
+          if (isActiveRunStatus(run.status)) {
+            setBusy(true)
+            setStatus(statusLabel(run.status))
+            stopStream()
+            startPollRef.current(runId, id)
+            return
+          }
+        } catch {
+          /* fall through to handoff if status cannot be confirmed */
+        }
+      }
+      stopStream()
+      stopPoll()
       if (runId) {
         const pages = extractAnalysisPagesFromEvents(events)
         if (pages.length > 0) {
@@ -233,6 +252,7 @@ export function useChatRunStream({
     },
     [applyEvents, conversationIdRef, finishLiveRun, stopPoll],
   )
+  startPollRef.current = startPoll
 
   const startStream = useCallback(
     (runId: string, forConversationId: string, after: number) => {
@@ -252,6 +272,13 @@ export function useChatRunStream({
         (endedStatus) => {
           if (conversationIdRef.current !== forConversationId) return
           setStatus(statusLabel(endedStatus as RunStatus))
+          // Non-terminal "ended" (e.g. waiting_human mishap) must not hand off
+          // the live fold — that hides the login banner permanently.
+          if (!isTerminal(endedStatus as RunStatus)) {
+            stopStream()
+            startPollRef.current(runId, forConversationId)
+            return
+          }
           void finishLiveRun(forConversationId)
         },
         () => {
@@ -278,8 +305,18 @@ export function useChatRunStream({
 
   const restoreLiveRun = useCallback(
     async (id: string, msgs: ChatMessage[]) => {
-      const candidate = findLiveRunCandidate(msgs)
+      let candidate = findLiveRunCandidate(msgs)
+      if (!candidate) {
+        try {
+          const { pending } = await listPendingApprovals()
+          const hit = pending.find((p) => p.conversation_id === id)
+          candidate = hit?.run_id ?? null
+        } catch {
+          candidate = null
+        }
+      }
       if (!candidate) return
+      if (liveRunIdRef.current === candidate) return
       const run = await getRun(candidate)
       if (conversationIdRef.current !== id) return
       if (!isActiveRunStatus(run.status)) return

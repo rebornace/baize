@@ -52,6 +52,19 @@ describe('findLiveRunCandidate', () => {
     ]
     expect(findLiveRunCandidate(messages)).toBeNull()
   })
+
+  it('ignores local_asst snapshots so waiting_human can be restored', () => {
+    const messages = [
+      msg({ role: 'user', content: 'please ticket', run_id: 'run_hitl' }),
+      msg({
+        id: 'local_asst_run_hitl',
+        role: 'assistant',
+        content: 'partial answer before login',
+        run_id: 'run_hitl',
+      }),
+    ]
+    expect(findLiveRunCandidate(messages)).toBe('run_hitl')
+  })
 })
 
 describe('isActiveRunStatus', () => {
